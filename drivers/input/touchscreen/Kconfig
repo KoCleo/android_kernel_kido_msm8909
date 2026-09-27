@@ -1173,5 +1173,6 @@ config TOUCHSCREEN_IT7260_I2C
 	  module will be called it7258_ts_i2c.
 
 source "drivers/input/touchscreen/msg22xx/Kconfig"
+source "drivers/input/touchscreen/focaltech_touch/Kconfig"
 
 endif

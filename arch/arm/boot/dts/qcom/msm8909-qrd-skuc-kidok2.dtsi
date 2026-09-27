@@ -1,0 +1,371 @@
+/* Copyright (c) 2016, Zeusis Technologies, Inc. All rights reserved. */
+
+#include "msm8909-qrd.dtsi"
+#include "dsi-panel-st7796h-sqvga-cmd.dtsi"
+
+/ {
+	model = "Zeusis Technologies, Inc. MSM8909 QRD SKUC. K2C vn1";
+	compatible = "qcom,msm8909-qrd", "qcom,msm8909", "qcom,qrd";
+};
+
+&soc {
+	virtual_uart {
+		compatible = "zeusis,virtual-uart";
+		mcu_ap_wkup_mcu = <&msm_gpio 34 0>;
+		mcu_mcu_ready = <&msm_gpio 36 0>;
+		mcu_mcu_wkup_ap = <&msm_gpio 35 0>;
+		mcu_ap_ready = <&msm_gpio 31 0>;
+		mcu_rst_req = <&msm_gpio 11 0>;
+		pinctrl-names = "virtual_uart_default", "virtual_uart_sleep";
+		pinctrl-0 = <&virtual_uart_default>;
+		pinctrl-1 = <&virtual_uart_sleep>;
+	};
+
+	brcm4774-control {
+		compatible = "broadcom,4774";
+		qcom,standby-gpio = <&msm_gpio 32 0>;
+		qcom,tmo-gpio = <&msm_gpio 33 0>;
+		qcom,use-pm = <1>;
+		qcom,use-43438 = <0>;
+		pinctrl-names = "brcm4774_default", "brcm4774_sleep";
+		pinctrl-0 = <&brcm4774_default>;
+		pinctrl-1 = <&brcm4774_sleep>;
+	};
+
+	sound {
+		compatible = "qcom,msm8x16-audio-codec";
+		qcom,model = "msm8909-skuc-snd-card";
+		qcom,msm-snd-card-id = <0>;
+		qcom,msm-codec-type = "internal";
+		qcom,msm-ext-pa = "primary";
+		qcom,msm-mclk-freq = <9600000>;
+		qcom,msm-mbhc-hphl-swh = <1>;
+		qcom,msm-mbhc-gnd-swh = <0>;
+		qcom,msm-hs-micbias-type = "internal";
+		qcom,msm-micbias1-ext-cap;
+		qcom,msm-micbias2-ext-cap;
+		qcom,audio-routing =
+			"RX_BIAS", "MCLK",
+			"SPK_RX_BIAS", "MCLK",
+			"INT_LDO_H", "MCLK",
+			"MIC BIAS Internal1", "Handset Mic",
+			"MIC BIAS Internal2", "Headset Mic",
+			"MIC BIAS Internal3", "Secondary Mic",
+			"AMIC1", "MIC BIAS Internal1",
+			"AMIC2", "MIC BIAS Internal2",
+			"AMIC3", "MIC BIAS Internal3";
+		pinctrl-names = "cdc_lines_act",
+				"cdc_lines_sus";
+		pinctrl-0 = <&cdc_pdm_lines_act>;
+		pinctrl-1 = <&cdc_pdm_lines_sus>;
+		asoc-platform = <&pcm0>, <&pcm1>, <&voip>, <&voice>,
+				<&loopback>, <&compress>, <&hostless>,
+				<&afe>, <&lsm>, <&routing>, <&lpa>,
+				<&voice_svc>;
+		asoc-platform-names = "msm-pcm-dsp.0", "msm-pcm-dsp.1",
+				"msm-voip-dsp", "msm-pcm-voice", "msm-pcm-loopback",
+				"msm-compress-dsp", "msm-pcm-hostless", "msm-pcm-afe",
+				"msm-lsm-client", "msm-pcm-routing", "msm-pcm-lpa",
+				"msm-voice-svc";
+		asoc-cpu = <&dai_pri_auxpcm>, <&dai_hdmi>,
+				<&dai_mi2s0>, <&dai_mi2s1>, <&dai_mi2s2>, <&dai_mi2s3>,
+				<&sb_0_rx>, <&sb_0_tx>, <&sb_1_rx>, <&sb_1_tx>,
+				<&sb_3_rx>, <&sb_3_tx>, <&sb_4_rx>, <&sb_4_tx>,
+				<&bt_sco_rx>, <&bt_sco_tx>, <&bt_a2dp_rx>,
+				<&int_fm_rx>, <&int_fm_tx>,
+				<&afe_pcm_rx>, <&afe_pcm_tx>, <&afe_proxy_rx>, <&afe_proxy_tx>,
+				<&incall_record_rx>, <&incall_record_tx>, <&incall_music_rx>,
+				<&incall_music_2_rx>;
+		asoc-cpu-names = "msm-dai-q6-auxpcm.1", "msm-dai-q6-hdmi.8",
+				"msm-dai-q6-mi2s.0", "msm-dai-q6-mi2s.1",
+				"msm-dai-q6-mi2s.2", "msm-dai-q6-mi2s.3",
+				"msm-dai-q6-dev.16384", "msm-dai-q6-dev.16385",
+				"msm-dai-q6-dev.16386", "msm-dai-q6-dev.16387",
+				"msm-dai-q6-dev.16390", "msm-dai-q6-dev.16391",
+				"msm-dai-q6-dev.16392", "msm-dai-q6-dev.16393",
+				"msm-dai-q6-dev.12288", "msm-dai-q6-dev.12289",
+				"msm-dai-q6-dev.12290", "msm-dai-q6-dev.12292",
+				"msm-dai-q6-dev.12293",	"msm-dai-q6-dev.224",
+				"msm-dai-q6-dev.225", "msm-dai-q6-dev.241",
+				"msm-dai-q6-dev.240", "msm-dai-q6-dev.32771",
+				"msm-dai-q6-dev.32772", "msm-dai-q6-dev.32773",
+				"msm-dai-q6-dev.32770";
+		asoc-codec = <&stub_codec>, <&pm8909_conga_dig>;
+		asoc-codec-names = "msm-stub-codec.1", "tombak_codec";
+	};
+
+	boardid {
+		compatible = "zeusis,boardinfo";
+	};
+};
+
+&i2c_3 {
+	status = "ok";
+	
+	qcom,disable-dma;
+
+	focaltech@38 {
+		compatible = "focaltech,fts";
+		reg = <0x38>;
+		interrupt-parent = <&msm_gpio>;
+		interrupts = <28 0x2>;
+
+		vdd-supply = <&pm8909_l17>;
+		vcc_i2c-supply = <&pm8909_l6>;
+
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend",
+				"pmx_ts_release";
+		pinctrl-0 = <&ts_int_active &ts_reset_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		pinctrl-2 = <&ts_release>;
+
+		focaltech,name = "ft3267";
+		focaltech,family-id = <0x64>;
+		focaltech,reset-gpio = <&msm_gpio 27 0x00>;
+		focaltech,irq-gpio = <&msm_gpio 28 0x00>;
+		focaltech,display-coords = <0 0 320 320>;
+		focaltech,panel-coords = <0 0 320 320>;
+		focaltech,no-force-update;
+		focaltech,i2c-pull-up;
+		focaltech,group-id = <1>;
+		focaltech,hard-reset-delay-ms = <20>;
+		focaltech,soft-reset-delay-ms = <200>;
+		focaltech,num-max-touches = <2>;
+		focaltech,fw-delay-aa-ms = <50>;
+		focaltech,fw-delay-55-ms = <30>;
+		focaltech,fw-upgrade-id1 = <0x79>;
+		focaltech,fw-upgrade-id2 = <0x1c>;
+		focaltech,fw-delay-readid-ms = <10>;
+		focaltech,fw-delay-era-flsh-ms = <2000>;
+		focaltech,fw-auto-cal;
+		focaltech,ignore-id-check;
+	};
+};
+
+&tlmm_pinmux {
+	pmx_ts_int_active {
+		qcom,pins = <&gp 28>;
+	};
+
+	pmx_ts_int_suspend {
+		qcom,pins = <&gp 28>;
+	};
+
+	pmx_ts_reset_active {
+		qcom,pins = <&gp 27>;
+	};
+
+	pmx_ts_reset_suspend {
+		qcom,pins = <&gp 27>;
+	};
+
+	pmx_ts_release {
+		qcom,pins = <&gp 28>, <&gp 27>;
+	};
+
+	pmx_mdss {
+		qcom,num-grp-pins = <1>;
+		qcom,pins = <&gp 25>;
+	};
+
+	pmx_mdss_te {
+		qcom,num-grp-pins = <1>;
+		qcom,pins = <&gp 24>;
+	};
+
+	virtual_uart_connect_default {
+		qcom,pins = <&gp 11>, <&gp 34>, <&gp 36>, <&gp 35>, <&gp 31>;
+		qcom,num-grp-pins = <5>;
+		qcom,pin-func = <0>;
+		label = "virtual_uart_connect_default";
+
+		virtual_uart_default: virtual_uart_default {
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+	};
+
+	virtual_uart_connect_sleep {
+		qcom,pins = <&gp 11>, <&gp 34>, <&gp 36>, <&gp 35>, <&gp 31>;
+		qcom,num-grp-pins = <5>;
+		qcom,pin-func = <0>;
+		label = "virtual_uart_connect_sleep";
+
+		virtual_uart_sleep: virtual_uart_sleep {
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+	};
+
+	standby_pin_active {
+		qcom,pins = <&gp 32>, <&gp 33>;
+		qcom,num-grp-pins = <2>;
+		qcom,pin-func = <0>;
+		label = "standby_pin_active";
+
+		brcm4774_default: brcm4774_default {
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+	};
+
+	standby_pin_sleep {
+		qcom,pins = <&gp 32>, <&gp 33>;
+		qcom,num-grp-pins = <2>;
+		qcom,pin-func = <0>;
+		label = "standby_pin_sleep";
+
+		brcm4774_sleep: brcm4774_sleep {
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+	};
+};
+
+&mdss_mdp {
+	qcom,mdss-pref-prim-intf = "dsi";
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_st7796h_sqvga_video>;
+	pinctrl-names = "mdss_default", "mdss_sleep";
+	pinctrl-0 = <&mdss_dsi_active &mdss_te_active>;
+	pinctrl-1 = <&mdss_dsi_suspend &mdss_te_suspend>;
+
+	qcom,platform-reset-gpio = <&msm_gpio 25 0>;
+	qcom,platform-bklight-en-gpio = <&msm_gpio 37 0>;
+};
+
+&dsi_st7796h_sqvga_video {
+	qcom,cont-splash-enabled;
+};
+
+&pm8909_mpps {
+	mpp@a000 { /* MPP1 */
+		status = "disabled";
+	};
+
+	mpp@a100 { /* MPP2 */
+		qcom,mode = "manual";
+		qcom,output-type = <0>;
+		qcom,pull = <0>;
+		qcom,src-sel = <0>;
+		qcom,vin-sel = <3>;
+		qcom,master-en = <1>;
+	};
+
+	mpp@a200 { /* MPP3 */
+		status = "disabled";
+	};
+
+	mpp@a300 { /* MPP4 */
+		qcom,mode = <6>;
+		qcom,src-sel = <0>;
+		qcom,master-en = <1>;
+		status = "okay";
+	};
+};
+
+&spmi_bus {
+	qcom,pm8909@0 {
+		qcom,leds@a300 {
+			compatible = "qcom,leds-qpnp";
+			reg = <0xa300 0x100>;
+			label = "mpp";
+
+			qcom,led_mpp_4 {
+				status = "okay";
+				label = "mpp";
+				linux,name = "backlight";
+				linux,default-trigger = "bkl-trigger";
+				qcom,default-state = "off";
+				qcom,max-current = <0x28>;
+				qcom,current-setting = <0x05>;
+				qcom,id = <0x06>;
+				qcom,mode = "manual";
+				qcom,source-sel = <0x01>;
+				qcom,mode-ctrl = <0x60>;
+			};
+		};
+	};
+};
+
+&pm8909_chg {
+	/*
+	 * The K2 battery (K2-carp / K2-lishen / K2-amprius) is a 4.4V cell,
+	 * see batterydata-k2-4v4.dtsi ("qcom,max-voltage-uv = <4400000>").
+	 * The generic QRD defaults charge to 4.2V only, which leaves the
+	 * pack stuck at ~86% (OCV->SOC lut maps 4.39V to 100%).
+	 * These values are taken from the stock Zeusis device tree.
+	 */
+	qcom,vddmax-mv = <4400>;
+	qcom,vddsafe-mv = <4400>;
+	qcom,vinmin-mv = <4500>;
+	qcom,cool-bat-mv = <4300>;
+	qcom,warm-bat-mv = <4300>;
+	qcom,batt-hot-percentage = <35>;
+	qcom,batt-cold-percentage = <70>;
+	qcom,tchg-mins = <360>;
+	qcom,chgr-led-support;
+	qcom,disable-vbatdet-based-recharge;
+	status = "okay";
+};
+
+/ {
+	qrd_batterydata: qcom,battery-data {
+		qcom,rpull-up-kohm = <100>;
+		qcom,vref-batt-therm = <1800000>;
+
+		#include "batterydata-k2-4v4.dtsi"
+	};
+};
+
+&pm8909_bms {
+	status = "okay";
+	qcom,resume-soc = <95>;
+	qcom,use-reported-soc;
+	qcom,force-bms-active-on-charger;
+	qcom,battery-data = <&qrd_batterydata>;
+};
+
+&pm8909_vadc {
+	chan@13 {
+		label = "case_therm";
+		reg = <0x13>;
+		qcom,decimation = <0>;
+		qcom,pre-div-channel-scaling = <0>;
+		qcom,calibration-type = "ratiometric";
+		qcom,scale-function = <2>;
+		qcom,hw-settle-time = <2>;
+		qcom,fast-avg-setup = <0>;
+		qcom,vadc-thermal-node;
+	};
+};
+
+&sdhc_2 {
+	qcom,no-1p8v;
+	qcom,vdd-always-on;
+	qcom,vdd-lpm-sup;
+	qcom,vdd-current-level = <4000 400000>;
+	qcom,nonremovable;
+};
+
+&soc {
+	qcom,pronto@a21b000 {
+		qcom,gpio-shutdown-ack = <&smp2pgpio_ssr_smp2p_4_in 7 0>;
+	};
+
+	qcom,sensor-information {
+		qcom,sensor-information@10 {
+			qcom,sensor-type = "adc";
+			qcom,sensor-name = "battery";
+		};
+	};
+
+	qcom,ion {
+		qcom,ion-heap@21 {
+			reg = <21>;
+			qcom,ion-heap-type = "SYSTEM_CONTIG";
+		};
+	};
+};

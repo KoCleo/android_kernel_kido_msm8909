@@ -1,0 +1,97 @@
+/* Copyright (c) 2016, Zeusis Technologies, Inc. All rights reserved. */
+
+&mdss_mdp {
+	dsi_st7796h_sqvga_video: qcom,mdss_dsi_st7796h_sqvga_video {
+		qcom,mdss-dsi-panel-name = "st7796h sqvga cmd mode dsi panel";
+		qcom,mdss-dsi-panel-controller = <&mdss_dsi0>;
+		qcom,mdss-dsi-panel-type = "dsi_cmd_mode";
+		qcom,mdss-dsi-panel-destination = "display_1";
+		qcom,mdss-dsi-panel-framerate = <55>;
+		qcom,mdss-dsi-virtual-channel-id = <0>;
+		qcom,mdss-dsi-stream = <0>;
+		qcom,mdss-dsi-panel-width = <320>;
+		qcom,mdss-dsi-panel-height = <320>;
+		qcom,mdss-dsi-h-front-porch = <80>;
+		qcom,mdss-dsi-h-back-porch = <80>;
+		qcom,mdss-dsi-h-pulse-width = <8>;
+		qcom,mdss-dsi-h-sync-skew = <0>;
+		qcom,mdss-dsi-v-back-porch = <50>;
+		qcom,mdss-dsi-v-front-porch = <15>;
+		qcom,mdss-dsi-v-pulse-width = <4>;
+		qcom,mdss-dsi-h-left-border = <0>;
+		qcom,mdss-dsi-h-right-border = <0>;
+		qcom,mdss-dsi-v-top-border = <0>;
+		qcom,mdss-dsi-v-bottom-border = <0>;
+		qcom,mdss-dsi-bpp = <24>;
+		qcom,mdss-dsi-color-order = <0>;
+		qcom,mdss-dsi-underflow-color = <0xff>;
+		qcom,mdss-dsi-border-color = <0>;
+		qcom,mdss-dsi-on-command =
+				[39 01 00 00 00 00 02 f0 c3],
+				[39 01 00 00 00 00 02 f0 96],
+				[39 01 00 00 00 00 02 35 00],
+				[39 01 00 00 00 00 02 36 48],
+				[39 01 00 00 00 00 02 3a 77],
+				[39 01 00 00 00 00 05 2a 00 00 01 3f],
+				[39 01 00 00 00 00 05 2b 00 00 01 3f],
+				[39 01 00 00 00 00 03 b1 a0 10],
+				[39 01 00 00 00 00 02 b4 01],
+				[39 01 00 00 00 00 04 b6 80 07 27],
+				[39 01 00 00 00 00 02 b7 c6],
+				[39 01 00 00 00 00 09 e8 40 84 1b 1b 20 15 b8 53],
+				[39 01 00 00 00 00 03 c0 e0 45],
+				[39 01 00 00 00 00 02 c1 19],
+				[39 01 00 00 00 00 02 c2 a7],
+				[39 01 00 00 00 00 02 c5 28],
+				[39 01 00 00 00 00 0f e0 d0 07 0c 09 08 05 2f 33 47 08 14 14 2b 31],
+				[39 01 00 00 00 00 0f e1 d0 06 0c 09 08 05 2f 43 46 07 14 14 2a 31],
+				[39 01 00 00 00 00 02 b9 42],
+				[39 01 00 00 00 00 41 e2 00 04 08 0c 10 14 18 1c 20 24 28 2c 30 34 38 3c 40 44 48 4c 50 54 58 5c 60 64 68 6c 70 74 78 7c 80 84 88 8c 90 94 98 9c a0 a4 a8 ac b0 b4 b8 bc c0 c4 c8 cc d0 d4 d8 dc e0 e4 e8 ec f0 f4 f8 fc],
+				[39 01 00 00 00 00 41 e3 00 04 08 0c 10 14 18 1c 20 24 28 2c 30 34 38 3c 40 44 48 4c 50 54 58 5c 60 64 68 6c 70 74 78 7c 80 84 88 8c 90 94 98 9c a0 a4 a8 ac b0 b4 b8 bc c0 c4 c8 cc d0 d4 d8 dc e0 e4 e8 ec ef f2 f5 f6],
+				[39 01 00 00 00 00 02 f0 3c],
+				[39 01 00 00 00 00 02 f0 69],
+				[05 01 00 00 78 00 02 11 00],
+				[05 01 00 00 00 00 02 29 00],
+				[05 01 00 00 00 00 02 21 00],
+				[05 01 00 00 0f 00 02 2c 00];
+		qcom,mdss-dsi-off-command = [05 01 00 00 22 00 02 28 00 05 01 00 00 78 00 02 10 00];
+		qcom,mdss-dsi-on-command-state = "dsi_lp_mode";
+		qcom,mdss-dsi-off-command-state = "dsi_hs_mode";
+		qcom,mdss-dsi-idle-on-command = [05 01 00 00 00 00 01 39];
+		qcom,mdss-dsi-idle-on-command-state = "dsi_hs_mode";
+		qcom,mdss-dsi-idle-off-command = [05 01 00 00 00 00 01 38];
+		qcom,mdss-dsi-idle-off-command-state = "dsi_hs_mode";
+		qcom,mdss-dsi-idle-fps = <15>;
+		qcom,mdss-dsi-h-sync-pulse = <1>;
+		qcom,mdss-dsi-traffic-mode = "non_burst_sync_pulse";
+		qcom,mdss-dsi-bllp-eof-power-mode;
+		qcom,mdss-dsi-bllp-power-mode;
+		qcom,mdss-dsi-lane-0-state;
+		qcom,mdss-dsi-te-pin-select = <1>;
+		qcom,mdss-dsi-te-dcs-command = <1>;
+		qcom,mdss-dsi-te-check-enable;
+		qcom,mdss-dsi-te-using-te-pin;
+		qcom,mdss-dsi-tx-eot-append;
+		qcom,esd-check-enabled;
+		qcom,mdss-dsi-panel-status-command = [06 01 00 01 10 00 01 0a];
+		qcom,mdss-dsi-panel-status-command-state = "dsi_lp_mode";
+		qcom,mdss-dsi-panel-status-check-mode = "reg_read";
+		qcom,mdss-dsi-panel-status-value = <0x9c>;
+		qcom,mdss-dsi-panel-timings = [51 0e 0a 00 2e 32 0e 12 0d 03 04 00];
+		qcom,mdss-dsi-lp11-init;
+		qcom,mdss-dsi-init-delay-us = <200>;
+		qcom,mdss-dsi-t-clk-post = <0x1f>;
+		qcom,mdss-dsi-t-clk-pre = <0x2d>;
+		qcom,mdss-dsi-bl-min-level = <1>;
+		qcom,mdss-dsi-bl-max-level = <255>;
+		qcom,mdss-dsi-dma-trigger = "trigger_sw";
+		qcom,mdss-dsi-mdp-trigger = "none";
+		qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+		qcom,mdss-dsi-bl-pmic-pwm-frequency = <100>;
+		qcom,mdss-dsi-bl-pmic-bank-select = <0>;
+		qcom,mdss-dsi-pwm-gpio = <&pm8909_mpps 4 0>;
+		qcom,mdss-dsi-reset-sequence = <1 1 0 10 1 80>;
+		qcom,mdss-pan-physical-width-dimension = <24>;
+		qcom,mdss-pan-physical-height-dimension = <24>;
+	};
+};

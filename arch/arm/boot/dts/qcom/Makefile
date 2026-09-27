@@ -31,6 +31,10 @@ dtb-$(CONFIG_ARCH_MSM8974) += msm8974-v1-cdp.dtb \
 
 ifeq ($(CONFIG_MACH_HAIER_MSM8909),y)
 dtb-$(CONFIG_ARCH_MSM8909) += msm8909-qrd-a16c3h.dtb
+else ifeq ($(CONFIG_MACH_KIDO_MSM8909),y)
+ifeq ($(CONFIG_MACH_KIDO_K2),y)
+dtb-$(CONFIG_ARCH_MSM8909) += msm8909-qrd-skuc-kidok2.dtb
+endif
 else
 dtb-$(CONFIG_ARCH_MSM8909) += msm8909-sim.dtb \
 	msm8909-rumi.dtb \

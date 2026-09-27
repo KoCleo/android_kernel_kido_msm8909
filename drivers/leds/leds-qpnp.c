@@ -931,6 +931,20 @@ static int qpnp_mpp_set(struct qpnp_led_data *led)
 		if (led->mpp_cfg->pwm_mode != MANUAL_MODE)
 			pwm_enable(led->mpp_cfg->pwm_cfg->pwm_dev);
 		else {
+#ifdef CONFIG_MACH_KIDO
+			u8 idx;
+
+			idx = (led->cdev.brightness *
+				(LED_MPP_CURRENT_MAX /
+						LED_MPP_CURRENT_PER_SETTING)) /
+				(MPP_MAX_LEVEL + 1);
+			if (idx > (LED_MPP_CURRENT_MAX /
+						LED_MPP_CURRENT_PER_SETTING) - 1)
+				idx = (LED_MPP_CURRENT_MAX /
+						LED_MPP_CURRENT_PER_SETTING) - 1;
+
+			val = idx;
+#else
 			if (led->cdev.brightness < LED_MPP_CURRENT_MIN)
 				led->cdev.brightness = LED_MPP_CURRENT_MIN;
 			else {
@@ -944,6 +958,7 @@ static int qpnp_mpp_set(struct qpnp_led_data *led)
 			}
 
 			val = (led->cdev.brightness / LED_MPP_CURRENT_MIN) - 1;
+#endif
 
 			rc = qpnp_led_masked_write(led,
 					LED_MPP_SINK_CTRL(led->base),
@@ -1905,10 +1920,21 @@ static int qpnp_led_set_max_brightness(struct qpnp_led_data *led)
 		led->cdev.max_brightness = RGB_MAX_LEVEL;
 		break;
 	case QPNP_ID_LED_MPP:
+#ifdef CONFIG_MACH_KIDO
+		/*
+		 * KIDO K2 的背光是 MPP4 电流档位型：PMIC 只有 5mA~40mA 共 8 档。
+		 * 上游把 manual 模式的 max_brightness 直接设成 max_current(40)，
+		 * 于是上层 0..255 里 >= 40 的部分被 qpnp_led_set() 截成 40，
+		 * 表现为"亮度 40 和 255 一样亮"。这里统一用 0..255 量程，
+		 * 换算成电流档的事交给 qpnp_mpp_set()。
+		 */
+		led->cdev.max_brightness = MPP_MAX_LEVEL;
+#else
 		if (led->mpp_cfg->pwm_mode == MANUAL_MODE)
 			led->cdev.max_brightness = led->max_current;
 		else
 			led->cdev.max_brightness = MPP_MAX_LEVEL;
+#endif
 		break;
 	case QPNP_ID_LED_GPIO:
 			led->cdev.max_brightness = led->max_current;

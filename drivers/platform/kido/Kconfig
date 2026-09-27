@@ -1,0 +1,24 @@
+# Kido configuration options
+
+config MACH_KIDO
+	bool "Kido device"
+	depends on ARCH_MSM
+	help
+	  Support for Kido products
+
+config MACH_KIDO_MSM8909
+	bool "Kido MSM8909"
+	depends on ARCH_MSM8909
+	select MACH_KIDO
+	help
+	  Support for MSM8909 Kido variants
+
+menu "Kido board selection"
+
+config MACH_KIDO_K2
+	bool "Kido k2 board"
+	select MACH_KIDO_MSM8909
+	help
+	  Support for Kido k2 variant
+
+endmenu
