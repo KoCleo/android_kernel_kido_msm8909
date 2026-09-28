@@ -1,0 +1,82 @@
+/* Copyright (c) 2016, Zeusis Technologies, Inc. All rights reserved. */
+
+#include "msm8909-qrd-kido-common.dtsi"
+#include "msm8909-memory.dtsi"
+#include "msm8909-qrd-skuc-pstore.dtsi"
+#include "k2s-dsi-panel-st7796h-sqvga-video.dtsi"
+
+/ {
+	model = "Zeusis Technologies, Inc. MSM8909 QRD SKUC. K2C vn1";
+	qcom,board-id = <0x1000b 0x108>, <0x11000b 0x108>, <0x21000b 0x108>;
+
+	zeusis,board-id = <0x10>;
+	zeusis,modem-id = <0x01>;
+};
+
+&pm8909_mpps {
+	mpp@a000 { /* MPP1 */
+		status = "disabled";
+	};
+
+	mpp@a100 { /* MPP2 */
+		qcom,mode = "manual";
+		qcom,output-type = <0>;
+		qcom,pull = <0>;
+		qcom,src-sel = <0>;
+		qcom,vin-sel = <3>;
+		qcom,master-en = <1>;
+	};
+
+	mpp@a200 { /* MPP3 */
+		status = "disabled";
+	};
+
+	mpp@a300 { /* MPP4 */
+		qcom,mode = <6>;
+		qcom,src-sel = <0>;
+		qcom,master-en = <1>;
+		status = "okay";
+	};
+};
+
+&spmi_bus {
+	qcom,pm8909@0 {
+		qcom,leds@a300 {
+			compatible = "qcom,leds-qpnp";
+			reg = <0xa300 0x100>;
+			label = "mpp";
+
+			qcom,led_mpp_4 {
+				status = "okay";
+				label = "mpp";
+				linux,name = "backlight";
+				linux,default-trigger = "bkl-trigger";
+				qcom,default-state = "off";
+				qcom,max-current = <0x28>;
+				qcom,current-setting = <0x05>;
+				qcom,id = <0x06>;
+				qcom,mode = "manual";
+				qcom,source-sel = <0x01>;
+				qcom,mode-ctrl = <0x60>;
+			};
+		};
+	};
+};
+
+&mdss_mdp {
+	qcom,mdss-pref-prim-intf = "dsi";
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_st7796h_sqvga_video>;
+	pinctrl-names = "mdss_default", "mdss_sleep";
+	pinctrl-0 = <&mdss_dsi_active &mdss_te_active>;
+	pinctrl-1 = <&mdss_dsi_suspend &mdss_te_suspend>;
+
+	qcom,platform-reset-gpio = <&msm_gpio 25 0>;
+	qcom,platform-bklight-en-gpio = <&msm_gpio 37 0>;
+};
+
+&dsi_st7796h_sqvga_video {
+	qcom,cont-splash-enabled;
+};

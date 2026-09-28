@@ -1,10 +1,9 @@
 /* Copyright (c) 2016, Zeusis Technologies, Inc. All rights reserved. */
 
-#include "msm8909-qrd.dtsi"
-#include "dsi-panel-st7796h-sqvga-cmd.dtsi"
+#include "../msm8909-qrd.dtsi"
 
 / {
-	model = "Zeusis Technologies, Inc. MSM8909 QRD SKUC. K2C vn1";
+	model = "Zeusis Technologies, Inc. MSM8909 QRD SKUC.";
 	compatible = "qcom,msm8909-qrd", "qcom,msm8909", "qcom,qrd";
 };
 
@@ -131,10 +130,10 @@
 		focaltech,hard-reset-delay-ms = <20>;
 		focaltech,soft-reset-delay-ms = <200>;
 		focaltech,num-max-touches = <2>;
-		focaltech,fw-delay-aa-ms = <50>;
+		focaltech,fw-delay-aa-ms = <30>;
 		focaltech,fw-delay-55-ms = <30>;
 		focaltech,fw-upgrade-id1 = <0x79>;
-		focaltech,fw-upgrade-id2 = <0x1c>;
+		focaltech,fw-upgrade-id2 = <0x18>;
 		focaltech,fw-delay-readid-ms = <10>;
 		focaltech,fw-delay-era-flsh-ms = <2000>;
 		focaltech,fw-auto-cal;
@@ -222,74 +221,6 @@
 	};
 };
 
-&mdss_mdp {
-	qcom,mdss-pref-prim-intf = "dsi";
-};
-
-&mdss_dsi0 {
-	qcom,dsi-pref-prim-pan = <&dsi_st7796h_sqvga_video>;
-	pinctrl-names = "mdss_default", "mdss_sleep";
-	pinctrl-0 = <&mdss_dsi_active &mdss_te_active>;
-	pinctrl-1 = <&mdss_dsi_suspend &mdss_te_suspend>;
-
-	qcom,platform-reset-gpio = <&msm_gpio 25 0>;
-	qcom,platform-bklight-en-gpio = <&msm_gpio 37 0>;
-};
-
-&dsi_st7796h_sqvga_video {
-	qcom,cont-splash-enabled;
-};
-
-&pm8909_mpps {
-	mpp@a000 { /* MPP1 */
-		status = "disabled";
-	};
-
-	mpp@a100 { /* MPP2 */
-		qcom,mode = "manual";
-		qcom,output-type = <0>;
-		qcom,pull = <0>;
-		qcom,src-sel = <0>;
-		qcom,vin-sel = <3>;
-		qcom,master-en = <1>;
-	};
-
-	mpp@a200 { /* MPP3 */
-		status = "disabled";
-	};
-
-	mpp@a300 { /* MPP4 */
-		qcom,mode = <6>;
-		qcom,src-sel = <0>;
-		qcom,master-en = <1>;
-		status = "okay";
-	};
-};
-
-&spmi_bus {
-	qcom,pm8909@0 {
-		qcom,leds@a300 {
-			compatible = "qcom,leds-qpnp";
-			reg = <0xa300 0x100>;
-			label = "mpp";
-
-			qcom,led_mpp_4 {
-				status = "okay";
-				label = "mpp";
-				linux,name = "backlight";
-				linux,default-trigger = "bkl-trigger";
-				qcom,default-state = "off";
-				qcom,max-current = <0x28>;
-				qcom,current-setting = <0x05>;
-				qcom,id = <0x06>;
-				qcom,mode = "manual";
-				qcom,source-sel = <0x01>;
-				qcom,mode-ctrl = <0x60>;
-			};
-		};
-	};
-};
-
 &pm8909_chg {
 	/*
 	 * The K2 battery (K2-carp / K2-lishen / K2-amprius) is a 4.4V cell,
@@ -316,7 +247,9 @@
 		qcom,rpull-up-kohm = <100>;
 		qcom,vref-batt-therm = <1800000>;
 
-		#include "batterydata-k2-4v4.dtsi"
+		#include "batterydata-k2-amprius-4v4-900mah.dtsi"
+		#include "batterydata-k2-crap-4v4-800mah.dtsi"
+		#include "batterydata-k2-lishen-4v4-800mah.dtsi"
 	};
 };
 
