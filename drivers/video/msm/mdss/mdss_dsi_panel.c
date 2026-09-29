@@ -164,11 +164,30 @@ void mdss_dsi_panel_pwm_cfg(struct mdss_dsi_ctrl_pdata *ctrl)
  */
 static bool bl_pwm_primed;
 
+/*
+ * k2: the PM8909 boost that drives the backlight flashes at a low frequency
+ * once the brightness (and therefore the PWM duty cycle) gets too high.
+ * Measured on hardware by sweeping the framework brightness setting: anything
+ * above 195 is visibly flashing and 195 is clean.
+ *
+ * It happens for every PWM period we tried (5000us, 3906us, 3125us - and
+ * 3906us is exactly a quarter of the 64Hz frame, so it cannot be a beat
+ * against the panel refresh rate). That makes it the boost itself, not the
+ * LPG, so limit the brightness here in the kernel: no framework overlay or
+ * other system image change is needed, the top of the slider just stops
+ * getting brighter.
+ */
+#define K2_BL_MAX_LEVEL	195
+
 static void mdss_dsi_panel_bklt_pwm(struct mdss_dsi_ctrl_pdata *ctrl, int level)
 {
 	int ret;
 	u32 duty;
 	u32 period_ns;
+
+	/* k2: never drive the backlight past the level the boost can take */
+	if (level > K2_BL_MAX_LEVEL)
+		level = K2_BL_MAX_LEVEL;
 
 	/* k2: chop the enable pin in software when sw_pwm_hz != 0 */
 	mdss_sw_pwm_set_level(level, ctrl->bklt_max);
