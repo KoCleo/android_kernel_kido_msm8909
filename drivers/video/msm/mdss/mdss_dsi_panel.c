@@ -168,7 +168,7 @@ static bool bl_pwm_primed;
  * k2: the PM8909 boost that drives the backlight flashes at a low frequency
  * once the brightness (and therefore the PWM duty cycle) gets too high.
  * Measured on hardware by sweeping the framework brightness setting: anything
- * above 195 is visibly flashing and 195 is clean.
+ * above 190 is visibly flashing and 190 is clean.
  *
  * It happens for every PWM period we tried (5000us, 3906us, 3125us - and
  * 3906us is exactly a quarter of the 64Hz frame, so it cannot be a beat
@@ -177,7 +177,7 @@ static bool bl_pwm_primed;
  * other system image change is needed, the top of the slider just stops
  * getting brighter.
  */
-#define K2_BL_MAX_LEVEL	195
+#define K2_BL_MAX_LEVEL	190
 
 static void mdss_dsi_panel_bklt_pwm(struct mdss_dsi_ctrl_pdata *ctrl, int level)
 {
