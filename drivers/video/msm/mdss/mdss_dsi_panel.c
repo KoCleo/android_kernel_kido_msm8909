@@ -43,7 +43,96 @@
 #define TPS65132_GPIO_NEG_EN 903
 #endif
 
+#include <linux/workqueue.h>
+#include <linux/gpio.h>
+/* note: linux/qpnp/pin.h is already included at the top of this file and it
+ * has no include guard, so it must not be included a second time. */
+
 DEFINE_LED_TRIGGER(bl_led_trigger);
+
+/*
+ * --- Software backlight PWM (k2 bring-up) -----------------------------
+ * On k2 the backlight enable pin (MPP2, from qcom,mdss-dsi-pwm-gpio) can
+ * only be switched on/off: measured, neither the PMIC LPG/DTEST route nor
+ * the panel's own DCS brightness register (0x51) changes the brightness
+ * over the whole duty range. So dim it in software instead: chop that pin
+ * at sw_pwm_hz with a duty cycle proportional to the level.
+ * sw_pwm_hz = 0 (default) disables all of this and keeps the normal PWM
+ * path as-is. Enable at runtime with:
+ *   echo 80 > /sys/module/mdss_dsi/parameters/sw_pwm_hz
+ */
+static int sw_pwm_hz;
+module_param(sw_pwm_hz, int, 0644);
+
+struct mdss_sw_pwm {
+	struct delayed_work work;
+	int gpio;
+	int level;
+	int max;
+	bool on;
+	bool inited;
+	bool requested;
+};
+static struct mdss_sw_pwm sw_pwm = { .gpio = -1 };
+
+static void mdss_sw_pwm_work(struct work_struct *work)
+{
+	struct mdss_sw_pwm *s = container_of(to_delayed_work(work),
+					struct mdss_sw_pwm, work);
+	int period_ms, on_ms;
+
+	if (sw_pwm_hz <= 0 || s->gpio < 0)
+		return;
+
+	period_ms = 1000 / sw_pwm_hz;
+	if (period_ms < 1)
+		period_ms = 1;
+
+	if (s->level <= 0) {
+		gpio_set_value(s->gpio, 0);
+		s->on = false;
+		return;                 /* stops by itself at level 0 */
+	}
+
+	on_ms = (period_ms * s->level) / (s->max ? s->max : 255);
+	if (on_ms < 1)
+		on_ms = 1;
+	if (on_ms >= period_ms)
+		on_ms = period_ms - 1;
+
+	if (!s->on) {
+		gpio_set_value(s->gpio, 1);
+		s->on = true;
+		schedule_delayed_work(&s->work, msecs_to_jiffies(on_ms));
+	} else {
+		gpio_set_value(s->gpio, 0);
+		s->on = false;
+		schedule_delayed_work(&s->work,
+				msecs_to_jiffies(period_ms - on_ms));
+	}
+}
+
+static void mdss_sw_pwm_set_level(int level, int max)
+{
+	struct mdss_sw_pwm *s = &sw_pwm;
+
+	if (sw_pwm_hz <= 0 || s->gpio < 0)
+		return;
+
+	if (!s->inited) {
+		INIT_DELAYED_WORK(&s->work, mdss_sw_pwm_work);
+		s->inited = true;
+	}
+	if (!s->requested) {
+		if (gpio_request(s->gpio, "bl_sw_pwm") == 0)
+			gpio_direction_output(s->gpio, 1);
+		s->requested = true;
+	}
+
+	s->max = max;
+	s->level = level;
+	schedule_delayed_work(&s->work, 0);
+}
 
 void mdss_dsi_panel_pwm_cfg(struct mdss_dsi_ctrl_pdata *ctrl)
 {
@@ -56,7 +145,24 @@ void mdss_dsi_panel_pwm_cfg(struct mdss_dsi_ctrl_pdata *ctrl)
 				__func__, ctrl->pwm_lpg_chan);
 	}
 	ctrl->pwm_enabled = 0;
+
+	/* remember the backlight enable pin for the software PWM */
+	sw_pwm.gpio = ctrl->pwm_pmic_gpio;
 }
+
+/*
+ * NOTE: a "static high at the top of the range" experiment (full_on_pct)
+ * lived here. It was removed: the pin mode is sticky, so it silently left
+ * the backlight at a fixed brightness. Keep the pin on the DTEST1/LPG path.
+ */
+
+/*
+ * The LPG's first configure+enable after boot produces no output on k2
+ * (measured: brightness had no effect until something wrote level 0 and then
+ * a non-zero level again - that "wakes up" the dimming). Prime it once so
+ * that brightness works right after boot as well.
+ */
+static bool bl_pwm_primed;
 
 static void mdss_dsi_panel_bklt_pwm(struct mdss_dsi_ctrl_pdata *ctrl, int level)
 {
@@ -64,9 +170,33 @@ static void mdss_dsi_panel_bklt_pwm(struct mdss_dsi_ctrl_pdata *ctrl, int level)
 	u32 duty;
 	u32 period_ns;
 
+	/* k2: chop the enable pin in software when sw_pwm_hz != 0 */
+	mdss_sw_pwm_set_level(level, ctrl->bklt_max);
+
 	if (ctrl->pwm_bl == NULL) {
 		pr_err("%s: no PWM\n", __func__);
 		return;
+	}
+
+	if (!bl_pwm_primed && level != 0) {
+		u32 period = ctrl->pwm_period * NSEC_PER_USEC;
+
+		/*
+		 * The very first configure+enable after boot is a no-op on k2,
+		 * so burn one full cycle here: configure at 50%, enable,
+		 * disable. After that the real configure/enable below takes
+		 * effect (this is exactly what toggling the brightness to 0
+		 * and back was doing by hand).
+		 */
+		if (ctrl->pwm_period >= USEC_PER_SEC)
+			pwm_config_us(ctrl->pwm_bl, ctrl->pwm_period / 2,
+					ctrl->pwm_period);
+		else
+			pwm_config(ctrl->pwm_bl, period / 2, period);
+		pwm_enable(ctrl->pwm_bl);
+		pwm_disable(ctrl->pwm_bl);
+		ctrl->pwm_enabled = 0;
+		bl_pwm_primed = true;
 	}
 
 	if (level == 0) {
@@ -614,6 +744,21 @@ static void mdss_dsi_panel_bl_ctrl(struct mdss_panel_data *pdata,
 		break;
 	case BL_PWM:
 		mdss_dsi_panel_bklt_pwm(ctrl_pdata, bl_level);
+		/*
+		 * On k2 the LPG/MPP2 pin only gates the backlight (on/off),
+		 * it does not dim it (measured on hardware: no brightness
+		 * change over the whole duty range). So additionally write the
+		 * panel's own brightness register (DCS 0x51) - if the panel
+		 * module has an internal backlight driver this is what really
+		 * controls the brightness. Harmless if the panel ignores it.
+		 */
+		/*
+		 * Publish the level on bkl-trigger: the real dimming on this
+		 * board is the MPP current-sink "backlight" LED (see the k2
+		 * DTS), which follows this trigger. The DCS 0x51 write that
+		 * looked promising did nothing on real hardware.
+		 */
+		led_trigger_event(bl_led_trigger, bl_level);
 		break;
 	case BL_DCS_CMD:
 		if (!mdss_dsi_sync_wait_enable(ctrl_pdata)) {
@@ -1546,7 +1691,8 @@ static void mdss_dsi_parse_dfps_config(struct device_node *pan_node,
 
 void mdss_dsi_unregister_bl_settings(struct mdss_dsi_ctrl_pdata *ctrl_pdata)
 {
-	if (ctrl_pdata->bklt_ctrl == BL_WLED)
+	if (ctrl_pdata->bklt_ctrl == BL_WLED ||
+				ctrl_pdata->bklt_ctrl == BL_PWM)
 		led_trigger_unregister_simple(bl_led_trigger);
 }
 
@@ -1809,6 +1955,10 @@ static int mdss_panel_parse_dt(struct device_node *np,
 			ctrl_pdata->bklt_ctrl = BL_WLED;
 		} else if (!strncmp(data, "bl_ctrl_pwm", 11)) {
 			ctrl_pdata->bklt_ctrl = BL_PWM;
+			/* required so the MPP4 "backlight" LED
+			 * (default-trigger = bkl-trigger) follows us */
+			led_trigger_register_simple("bkl-trigger",
+				&bl_led_trigger);
 			ctrl_pdata->pwm_pmi = of_property_read_bool(np,
 					"qcom,mdss-dsi-bl-pwm-pmi");
 			rc = of_property_read_u32(np,

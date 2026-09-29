@@ -24,6 +24,7 @@
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/radix-tree.h>
+#include <linux/math64.h>
 #include <linux/qpnp/pwm.h>
 
 #define QPNP_LPG_DRIVER_NAME	"qcom,qpnp-pwm"
@@ -982,21 +983,44 @@ static int qpnp_lpg_change_lut(struct qpnp_pwm_chip *chip)
 	return rc;
 }
 
+/*
+ * Runtime overrides for backlight bring-up on new hardware (k2).
+ * dtest_line_override / dtest_output_override select which DTEST line the
+ * LPG output is routed to and what is driven on it (output 0..5). They are
+ * applied on the next pwm_enable/disable, so toggle the backlight to 0 and
+ * back to apply them. period_override_us forces a different PWM period in
+ * microseconds than the panel asked for, keeping the duty ratio; 0 = use
+ * the panel value. All three are for bring-up only.
+ */
+static int dtest_line_override = -1;
+static int dtest_output_override = -1;
+static int period_override_us;
+module_param(dtest_line_override, int, 0644);
+module_param(dtest_output_override, int, 0644);
+module_param(period_override_us, int, 0644);
+
 static int qpnp_dtest_config(struct qpnp_pwm_chip *chip, bool enable)
 {
 	struct qpnp_lpg_config	*lpg_config = &chip->lpg_config;
 	u8			value;
 	u16			addr;
 	int			rc = 0;
+	u32			dtest_line = chip->dtest_line;
+	u32			dtest_output = chip->dtest_output;
 
-	if (!chip->dtest_output) {
+	if (dtest_line_override > 0)
+		dtest_line = dtest_line_override;
+	if (dtest_output_override >= 0)
+		dtest_output = dtest_output_override;
+
+	if (!dtest_output) {
 		pr_err("DTEST output not configured for channel %d\n",
 			chip->channel_id);
 		return -EPERM;
 	}
 
-	if (chip->dtest_line > QPNP_LPG_DTEST_LINE_MAX ||
-		chip->dtest_output > QPNP_LPG_DTEST_OUTPUT_MAX) {
+	if (dtest_line > QPNP_LPG_DTEST_LINE_MAX ||
+		dtest_output > QPNP_LPG_DTEST_OUTPUT_MAX) {
 		pr_err("DTEST line/output values are improper for channel %d\n",
 			chip->channel_id);
 		return -EINVAL;
@@ -1015,15 +1039,15 @@ static int qpnp_dtest_config(struct qpnp_pwm_chip *chip, bool enable)
 	}
 
 	addr = SPMI_LPG_REG_ADDR(lpg_config->base_addr,
-			QPNP_LPG_DTEST + chip->dtest_line - 1);
+			QPNP_LPG_DTEST + dtest_line - 1);
 
 	if (enable)
-		value = chip->dtest_output & QPNP_DTEST_OUTPUT_MASK;
+		value = dtest_output & QPNP_DTEST_OUTPUT_MASK;
 	else
 		value = 0;
 
-	pr_debug("Setting TEST mode for channel %d addr:%x value: %x\n",
-		chip->channel_id, addr, value);
+	pr_info("LPG ch%d: DTEST line %u output %u -> value %#x (enable=%d)\n",
+		chip->channel_id, dtest_line, dtest_output, value, enable);
 
 	rc = spmi_ext_register_writel(chip->spmi_dev->ctrl,
 		chip->spmi_dev->sid, addr, &value, 1);
@@ -1319,6 +1343,29 @@ static int qpnp_pwm_config(struct pwm_chip *pwm_chip,
 	unsigned long flags;
 	struct qpnp_pwm_chip *chip = qpnp_pwm_from_pwm_chip(pwm_chip);
 	int prev_period_us = chip->pwm_config.pwm_period;
+
+	if (period_ns > 0) {
+		unsigned int base_us = period_ns / NSEC_PER_USEC;
+		bool force = false;
+
+		if (period_override_us > 0) {
+			base_us = period_override_us;
+			force = true;
+		}
+		if (base_us < PM_PWM_PERIOD_MIN)
+			base_us = PM_PWM_PERIOD_MIN;
+		if (force) {
+			unsigned long long np_ns =
+				(unsigned long long)base_us * NSEC_PER_USEC;
+
+			/* keep the duty ratio the panel asked for.
+			 * div_u64() instead of a 64-bit "/" so that ARM does not
+			 * need __aeabi_uldivmod (not linked in the kernel).
+			 */
+			duty_ns = (int)div_u64((u64)duty_ns * np_ns, period_ns);
+			period_ns = (int)np_ns;
+		}
+	}
 
 	if ((unsigned)period_ns < PM_PWM_PERIOD_MIN * NSEC_PER_USEC) {
 		pr_err("Invalid pwm handle or parameters\n");

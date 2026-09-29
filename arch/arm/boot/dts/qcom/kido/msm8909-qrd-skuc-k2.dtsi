@@ -15,12 +15,16 @@
 		status = "disabled";
 	};
 
-	mpp@a100 { /* MPP2 */
-		qcom,mode = "manual";
+	mpp@a100 { /* MPP2: backlight PWM */
+		qcom,mode = <1>;		/* Digital output (must be a NUMBER: qpnp-pin
+					 * parses it with of_property_read_u32).
+					 * Current-sink (mode 6) was tried and left the
+					 * screen dark - do not go back to it. */
+		qcom,invert = <0>;
 		qcom,output-type = <0>;
 		qcom,pull = <0>;
-		qcom,src-sel = <0>;
-		qcom,vin-sel = <3>;
+		qcom,src-sel = <4>;		/* DTEST1: the LPG PWM route to this pin */
+		qcom,vin-sel = <0>;		/* VPH_PWR */
 		qcom,master-en = <1>;
 	};
 
@@ -28,24 +32,32 @@
 		status = "disabled";
 	};
 
-	mpp@a300 { /* MPP4 */
-		qcom,mode = <4>;
-		qcom,invert = <1>;
-		qcom,ain-route = <3>;
-		qcom,src-sel = <0>;
-		qcom,master-en = <1>;
-		status = "okay";
+	mpp@a300 { /* MPP4: unused on k2 (k2s uses it, we do not) */
+		status = "disabled";
 	};
 };
 
 &spmi_bus {
 	qcom,pm8909@0 {
+		/* No MPP backlight LED on k2: the k2s style sink LED on MPP4 did
+		 * nothing here, and putting it on MPP2 (mode-ctrl 0x60) forced the
+		 * pin out of digital mode and killed the backlight. */
 		qcom,leds@a300 {
 			compatible = "qcom,leds-qpnp";
 			reg = <0xa300 0x100>;
 			label = "mpp";
 		};
 	};
+};
+
+&pm8909_pwm {
+	/* DTEST routing for the MPP2 backlight pin (MPP2 src-sel = 4 == DTEST1).
+	 * The values can be overridden at runtime through the pwm_qpnp module
+	 * parameters dtest_line_override / dtest_output_override, so the whole
+	 * line x output space can be swept without reflashing.
+	 */
+	qcom,lpg-dtest-line = <1>;
+	qcom,dtest-output = <1>;
 };
 
 &mdss_mdp {

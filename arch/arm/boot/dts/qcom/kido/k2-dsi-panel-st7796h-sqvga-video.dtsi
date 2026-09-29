@@ -6,7 +6,12 @@
 		qcom,mdss-dsi-panel-controller = <&mdss_dsi0>;
 		qcom,mdss-dsi-panel-type = "dsi_video_mode";
 		qcom,mdss-dsi-panel-destination = "display_1";
-		qcom,mdss-dsi-panel-framerate = <55>;
+		/* 64Hz on purpose: the backlight PWM period below (5000us -> LPG
+		 * lands at 3.9ms) must be an integer multiple of the frame time.
+		 * At 55Hz there are 4.66 PWM cycles per frame, and that beat
+		 * (~36Hz) is plainly visible as flicker at the brighter levels.
+		 * 64Hz * 15.625ms = 4 x 3.9ms, so the beat disappears. */
+		qcom,mdss-dsi-panel-framerate = <64>;
 		qcom,mdss-dsi-virtual-channel-id = <0x00>;
 		qcom,mdss-dsi-stream = <0x00>;
 		qcom,mdss-dsi-panel-width = <0x140>;
@@ -46,7 +51,11 @@
 		qcom,mdss-dsi-init-delay-us = <0xc8>;
 		qcom,mdss-dsi-t-clk-post = <0x1f>;
 		qcom,mdss-dsi-t-clk-pre = <0x2d>;
-		qcom,mdss-dsi-bl-min-level = <0x01>;
+		/* LPG duty is level*512/bl_max, so a floor of 1 means 0.39% duty,
+		 * which the backlight cannot light at all: the dimmest step looked
+		 * black and stayed black after screen off/on. 32/255 == 12.5%.
+		 */
+		qcom,mdss-dsi-bl-min-level = <0x20>;
 		qcom,mdss-dsi-bl-max-level = <0xff>;
 		qcom,mdss-dsi-dma-trigger = "trigger_sw";
 		qcom,mdss-dsi-mdp-trigger = "none";
@@ -55,7 +64,13 @@
 		qcom,mdss-pan-physical-width-dimension = <0x18>;
 		qcom,mdss-pan-physical-height-dimension = <0x18>;
 		qcom,cont-splash-enabled;
-		qcom,mdss-dsi-bl-pmic-pwm-frequency = <0x64>;
+		/* 5000us is what actually works on this panel: the LPG then selects
+		 * 7bit (128 duty steps, 30us each) and the backlight pin can follow
+		 * that. With 1000us the LPG picks 9bit, which makes every step only
+		 * 2us - far too short for the pin/boost, so the brightness never
+		 * changed even though the duty register did.
+		 */
+		qcom,mdss-dsi-bl-pmic-pwm-frequency = <0x1388>;
 		qcom,mdss-dsi-bl-pmic-bank-select = <0x00>;
 		qcom,mdss-dsi-pwm-gpio = <0x8d 0x02 0x00>;
 	};
