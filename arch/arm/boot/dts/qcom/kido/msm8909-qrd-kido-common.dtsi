@@ -118,8 +118,8 @@
 		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
 		pinctrl-2 = <&ts_release>;
 
-		focaltech,name = "ft3267";
-		focaltech,family-id = <0x64>;
+		focaltech,name = "ft3207";
+		focaltech,family-id = <0x36>;
 		focaltech,reset-gpio = <&msm_gpio 27 0x00>;
 		focaltech,irq-gpio = <&msm_gpio 28 0x00>;
 		focaltech,display-coords = <0 0 320 320>;

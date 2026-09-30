@@ -778,17 +778,18 @@ static int fts_power_on(struct fts_ts_data *data, bool on)
 	{
 		goto power_off;
 	}
-/*
-	rc = regulator_enable(data->vdd);
-	if (rc) {
-		dev_err(&data->client->dev, "Regulator vdd enable failed rc=%d\n", rc);
-		return rc;
+	if (!IS_ERR_OR_NULL(data->vdd)) {
+		rc = regulator_enable(data->vdd);
+		if (rc) {
+			dev_err(&data->client->dev, "Regulator vdd enable failed rc=%d\n", rc);
+			return rc;
+		}
+	} else {
+		dev_err(&data->client->dev, "k2: vdd regulator unavailable, TP cannot work\n");
 	}
-*/
-       
-			rc = gpio_direction_output(data->pdata->power_gpio, 1);
-       
 
+	if (gpio_is_valid(data->pdata->power_gpio))
+		gpio_direction_output(data->pdata->power_gpio, 1);
 
 	rc = regulator_enable(data->vcc_i2c);
 	if (rc) {
@@ -799,11 +800,8 @@ static int fts_power_on(struct fts_ts_data *data, bool on)
 
 
 power_off:
-				rc = gpio_direction_output(data->pdata->power_gpio, 0);
-	if (rc) {
-		dev_err(&data->client->dev, " vdd disable failed rc=%d\n", rc);
-		return rc;
-	}
+	if (gpio_is_valid(data->pdata->power_gpio))
+		gpio_direction_output(data->pdata->power_gpio, 0);
 
 	rc = regulator_disable(data->vcc_i2c);
 	if (rc) {
@@ -857,6 +855,22 @@ static int fts_power_init(struct fts_ts_data *data, bool on)
 	     
 		}
      
+
+	data->vdd = regulator_get(&data->client->dev, "vdd");
+	if (IS_ERR(data->vdd)) {
+		rc = PTR_ERR(data->vdd);
+		dev_err(&data->client->dev, "Regulator get failed vdd rc=%d\n", rc);
+		return rc;
+	}
+
+	if (regulator_count_voltages(data->vdd) > 0) {
+		rc = regulator_set_voltage(data->vdd, FTS_VTG_MIN_UV, FTS_VTG_MAX_UV);
+		if (rc) {
+			dev_err(&data->client->dev, "Regulator set_vtg failed vdd rc=%d\n", rc);
+			regulator_put(data->vdd);
+			return rc;
+		}
+	}
 
 	data->vcc_i2c = regulator_get(&data->client->dev, "vcc_i2c");
 	if (IS_ERR(data->vcc_i2c)) {
