@@ -517,11 +517,24 @@ static int fts_input_dev_report_b(struct ts_event *event,
 #endif
 		} else {
 			uppoint++;
-			input_mt_report_slot_state(data->input_dev,
-						   MT_TOOL_FINGER, false);
+			/*
+			 * Keep ABS_MT_TRACKING_ID = -1 as the LAST mt event of the
+			 * frame, i.e. report the pressure *before* releasing the slot.
+			 *
+			 * bootable/recovery/minuitwrp/events.cpp latches the release
+			 * state from whichever of these arrives last:
+			 *   ABS_MT_TRACKING_ID == -1  -> touchReleaseOnNextSynReport = 2
+			 *   ABS_MT_PRESSURE    ==  0  -> touchReleaseOnNextSynReport = 1
+			 * and once a TRACKING_ID == -1 was ever seen it stops accepting
+			 * the "pressure == 0" form (use_tracking_id_negative_as_touch_
+			 * release stays 1).  Sending PRESSURE 0 afterwards therefore
+			 * hides the release and the finger stays stuck down forever.
+			 */
 #if FTS_REPORT_PRESSURE_EN
 			input_report_abs(data->input_dev, ABS_MT_PRESSURE, 0);
 #endif
+			input_mt_report_slot_state(data->input_dev,
+						   MT_TOOL_FINGER, false);
 			data->touchs &= ~BIT(event->au8_finger_id[i]);
 			FTS_DEBUG("[B]P%d UP!", event->au8_finger_id[i]);
 		}
@@ -531,14 +544,16 @@ static int fts_input_dev_report_b(struct ts_event *event,
 		for (i = 0; i < data->pdata->max_touch_number; i++) {
 			if (BIT(i) & (data->touchs ^ touchs)) {
 				FTS_DEBUG("[B]P%d UP!", i);
-				input_mt_slot(data->input_dev, i);
-				input_mt_report_slot_state(data->input_dev,
-							   MT_TOOL_FINGER,
-							   false);
+				/* pressure first, TRACKING_ID = -1 last,
+				 * see fts_input_dev_report_b() */
 #if FTS_REPORT_PRESSURE_EN
 				input_report_abs(data->input_dev,
 						 ABS_MT_PRESSURE, 0);
 #endif
+				input_mt_slot(data->input_dev, i);
+				input_mt_report_slot_state(data->input_dev,
+							   MT_TOOL_FINGER,
+							   false);
 			}
 		}
 	}
@@ -977,6 +992,11 @@ static int fts_parse_dt(struct device *dev, struct fts_ts_platform_data *pdata)
 		FTS_ERROR("Unable to get irq_gpio");
 
 	rc = of_property_read_u32(np, "focaltech,max-touch-number", &temp_val);
+	if (rc) {
+		/* older vendor dts uses this name instead */
+		rc = of_property_read_u32(np, "focaltech,num-max-touches",
+					  &temp_val);
+	}
 	if (!rc) {
 		pdata->max_touch_number = temp_val;
 		FTS_DEBUG("max_touch_number=%d", pdata->max_touch_number);
@@ -984,6 +1004,11 @@ static int fts_parse_dt(struct device *dev, struct fts_ts_platform_data *pdata)
 		FTS_ERROR("Unable to get max-touch-number");
 		pdata->max_touch_number = FTS_MAX_POINTS;
 	}
+
+	/* never parse more records than the report buffer can hold */
+	if ((pdata->max_touch_number == 0)
+	    || (pdata->max_touch_number > FTS_MAX_POINTS))
+		pdata->max_touch_number = FTS_MAX_POINTS;
 
 	pdata->swap = of_property_read_bool(np, "focaltech,swap-xy");
 	pdata->scaling_down_half = of_property_read_bool(np,

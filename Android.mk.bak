@@ -1,0 +1,4 @@
+LOCAL_PATH := $(call my-dir)
+KERNEL_DEFCONFIG := lineageos_kiic_defconfig
+TARGET_KERNEL_SOURCE := kernel/kido/msm8909
+include $(LOCAL_PATH)/AndroidKernel.mk
