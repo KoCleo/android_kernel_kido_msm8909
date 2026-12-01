@@ -55,8 +55,19 @@ static struct memshare_driver *memsh_drv;
 static struct memshare_child *memsh_child;
 static void *curr_conn;
 static struct mem_blocks memblock[MAX_CLIENTS];
-static int client_table[1] = {GPS};
 static uint32_t num_clients;
+static struct msg_desc mem_share_svc_query_size_req_desc = {
+	.max_msg_len = MEM_QUERY_SIZE_MAX_MSG_LEN_V01,
+	.msg_id = MEM_QUERY_SIZE_MSG_V01,
+	.ei_array = mem_query_size_req_msg_data_v01_ei,
+};
+
+static struct msg_desc mem_share_svc_query_size_resp_desc = {
+	.max_msg_len = MEM_QUERY_SIZE_MAX_MSG_LEN_V01,
+	.msg_id = MEM_QUERY_SIZE_MSG_V01,
+	.ei_array = mem_query_size_resp_msg_data_v01_ei,
+};
+
 static struct msg_desc mem_share_svc_alloc_req_desc = {
 	.max_msg_len = MEM_ALLOC_REQ_MAX_MSG_LEN_V01,
 	.msg_id = MEM_ALLOC_REQ_MSG_V01,
@@ -143,9 +154,11 @@ void free_client(int id)
 	memblock[id].phy_addr = 0;
 	memblock[id].virtual_addr = 0;
 	memblock[id].alloted = 0;
-	memblock[id].client_id = DHMS_MEM_CLIENT_INVALID;
+	if (!memblock[id].configured) {
+		memblock[id].client_id = DHMS_MEM_CLIENT_INVALID;
+		memblock[id].peripheral = -1;
+	}
 	memblock[id].guarantee = 0;
-	memblock[id].peripheral = -1;
 	memblock[id].sequence_id = -1;
 	memblock[id].memory_type = MEMORY_CMA;
 
@@ -158,8 +171,8 @@ void free_mem_clients(int proc)
 	pr_debug("memshare: freeing clients\n");
 
 	for (i = 0; i < MAX_CLIENTS; i++) {
-		if (memblock[i].peripheral == proc &&
-				!memblock[i].guarantee) {
+		if (memblock[i].peripheral == proc && memblock[i].alloted &&
+		    !memblock[i].guarantee) {
 			pr_debug("Freeing memory for client id: %d\n",
 					memblock[i].client_id);
 			dma_free_attrs(memsh_drv->dev, memblock[i].size,
@@ -196,6 +209,8 @@ void initialize_client(void)
 	for (i = 0; i < MAX_CLIENTS; i++) {
 		memblock[i].alloted = 0;
 		memblock[i].size = 0;
+		memblock[i].configured_size = 0;
+		memblock[i].configured = false;
 		memblock[i].guarantee = 0;
 		memblock[i].phy_addr = 0;
 		memblock[i].virtual_addr = 0;
@@ -433,6 +448,33 @@ static int handle_free_generic_req(void *req_h, void *req)
 
 	return rc;
 }
+static int handle_query_size_req(void *req_h, const void *req)
+{
+	const struct mem_query_size_req_msg_v01 *query = req;
+	struct mem_query_size_resp_msg_v01 reply = {};
+	u32 proc = query->proc_id_valid ? query->proc_id : DHMS_MEM_PROC_MPSS_V01;
+	int id;
+
+	mutex_lock(&memsh_drv->mem_share);
+	/* A size query should not allocate DMA memory or claim an unknown slot. */
+	id = check_client(query->client_id, proc, FREE);
+	if (id < MAX_CLIENTS) {
+		reply.size_valid = 1;
+		reply.size = memblock[id].configured ? memblock[id].configured_size :
+			memblock[id].size;
+		reply.resp.result = QMI_RESULT_SUCCESS_V01;
+	} else {
+		reply.resp.result = QMI_RESULT_FAILURE_V01;
+		reply.resp.error = QMI_ERR_INVALID_ID_V01;
+	}
+	mutex_unlock(&memsh_drv->mem_share);
+
+	pr_debug("memshare: size query client=%u proc=%u bytes=%u result=%d\n",
+		 query->client_id, proc, reply.size, reply.resp.result);
+	return qmi_send_resp_from_cb(mem_share_svc_handle, curr_conn, req_h,
+		&mem_share_svc_query_size_resp_desc, &reply, sizeof(reply));
+}
+
 static int mem_share_svc_connect_cb(struct qmi_handle *handle,
 			       void *conn_h)
 {
@@ -483,6 +525,11 @@ static int mem_share_svc_req_desc_cb(unsigned int msg_id,
 		rc = sizeof(struct mem_free_generic_req_msg_v01);
 		break;
 
+	case MEM_QUERY_SIZE_MSG_V01:
+		*req_desc = &mem_share_svc_query_size_req_desc;
+		rc = sizeof(struct mem_query_size_req_msg_v01);
+		break;
+
 	default:
 		rc = -ENOTSUPP;
 		break;
@@ -514,6 +561,10 @@ static int mem_share_svc_req_cb(struct qmi_handle *handle, void *conn_h,
 
 	case MEM_FREE_GENERIC_REQ_MSG_V01:
 		rc = handle_free_generic_req(req_h, req);
+		break;
+
+	case MEM_QUERY_SIZE_MSG_V01:
+		rc = handle_query_size_req(req_h, req);
 		break;
 
 	default:
@@ -618,9 +669,14 @@ static void memshare_init_worker(struct work_struct *work)
 static int memshare_child_probe(struct platform_device *pdev)
 {
 	int rc;
-	uint32_t size;
+	u32 size, id, proc;
+	bool reserve;
 	const char *name;
 	struct memshare_child *drv;
+	struct mem_blocks *block;
+
+	if (num_clients >= MAX_CLIENTS)
+		return -ENOSPC;
 
 	drv = devm_kzalloc(&pdev->dev, sizeof(struct memshare_child),
 							GFP_KERNEL);
@@ -650,25 +706,44 @@ static int memshare_child_probe(struct platform_device *pdev)
 		return rc;
 	}
 
-	if (strcmp(name, "modem") == 0)
-		memblock[num_clients].peripheral = DHMS_MEM_PROC_MPSS_V01;
-	else if (strcmp(name, "adsp") == 0)
-		memblock[num_clients].peripheral = DHMS_MEM_PROC_ADSP_V01;
-	else if (strcmp(name, "wcnss") == 0)
-		memblock[num_clients].peripheral = DHMS_MEM_PROC_WCNSS_V01;
+	if (!strcmp(name, "modem"))
+		proc = DHMS_MEM_PROC_MPSS_V01;
+	else if (!strcmp(name, "adsp"))
+		proc = DHMS_MEM_PROC_ADSP_V01;
+	else if (!strcmp(name, "wcnss"))
+		proc = DHMS_MEM_PROC_WCNSS_V01;
+	else
+		return -EINVAL;
 
-	memblock[num_clients].size = size;
-	memblock[num_clients].client_id = client_table[num_clients];
-	memblock[num_clients].guarantee = 1;
-
-	rc = memshare_alloc(memsh_child->dev, memblock[num_clients].size,
-					&memblock[num_clients]);
-	if (rc) {
-		pr_err("In %s, Unable to allocate memory for guaranteed clients\n",
-						__func__);
-		return rc;
+	if (of_find_property(pdev->dev.of_node, "qcom,client-id", NULL)) {
+		rc = of_property_read_u32(pdev->dev.of_node, "qcom,client-id", &id);
+		if (rc || id >= DHMS_MEM_CLIENT_INVALID)
+			return -EINVAL;
+		reserve = of_property_read_bool(pdev->dev.of_node,
+						"qcom,allocate-boot-time");
+	} else {
+		/* Legacy DTs describe only the boot-time GPS allocation. */
+		id = GPS;
+		reserve = true;
 	}
-	memblock[num_clients].alloted = 1;
+	if (check_client(id, proc, FREE) < MAX_CLIENTS)
+		return -EEXIST;
+
+	block = &memblock[num_clients];
+	if (reserve) {
+		if (!size)
+			return -EINVAL;
+		rc = memshare_alloc(drv->dev, size, block);
+		if (rc)
+			return rc;
+		block->size = size;
+		block->alloted = 1;
+		block->guarantee = 1;
+	}
+	block->configured_size = size;
+	block->configured = true;
+	block->client_id = id;
+	block->peripheral = proc;
 	num_clients++;
 
 	return 0;
@@ -692,7 +767,6 @@ static int memshare_probe(struct platform_device *pdev)
 	mutex_init(&drv->mem_share);
 
 	INIT_WORK(&drv->memshare_init_work, memshare_init_worker);
-	schedule_work(&drv->memshare_init_work);
 
 	drv->dev = &pdev->dev;
 	memsh_drv = drv;
@@ -707,6 +781,7 @@ static int memshare_probe(struct platform_device *pdev)
 		return rc;
 	}
 
+	schedule_work(&drv->memshare_init_work);
 	subsys_notif_register_notifier("modem", &nb);
 	pr_info("In %s, Memshare probe success\n", __func__);
 	return 0;

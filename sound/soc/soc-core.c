@@ -32,6 +32,7 @@
 #include <linux/platform_device.h>
 #include <linux/ctype.h>
 #include <linux/slab.h>
+#include <linux/vmalloc.h>
 #include <linux/of.h>
 #include <sound/ac97_codec.h>
 #include <sound/core.h>
@@ -3634,6 +3635,30 @@ int snd_soc_dai_digital_mute(struct snd_soc_dai *dai, int mute,
 }
 EXPORT_SYMBOL_GPL(snd_soc_dai_digital_mute);
 
+static void soc_free_card_rtd(void *data)
+{
+	vfree(data);
+}
+
+static struct snd_soc_pcm_runtime *soc_alloc_card_rtd(struct snd_soc_card *card)
+{
+	size_t size = sizeof(*card->rtd) * (card->num_links + card->num_aux_devs);
+	struct snd_soc_pcm_runtime *rtd;
+
+	if (size <= PAGE_SIZE)
+		return devm_kzalloc(card->dev, size, GFP_KERNEL);
+
+	/* CPU-only metadata: large link tables need not be physically contiguous. */
+	rtd = vzalloc(size);
+	if (!rtd)
+		return NULL;
+	if (devm_add_action(card->dev, soc_free_card_rtd, rtd)) {
+		vfree(rtd);
+		return NULL;
+	}
+	return rtd;
+}
+
 /**
  * snd_soc_register_card - Register a card with the ASoC core
  *
@@ -3702,14 +3727,11 @@ int snd_soc_register_card(struct snd_soc_card *card)
 
 	snd_soc_initialize_card_lists(card);
 
-	soc_init_card_debugfs(card);
-
-	card->rtd = devm_kzalloc(card->dev,
-				 sizeof(struct snd_soc_pcm_runtime) *
-				 (card->num_links + card->num_aux_devs),
-				 GFP_KERNEL);
-	if (card->rtd == NULL)
+	card->rtd = soc_alloc_card_rtd(card);
+	if (!card->rtd)
 		return -ENOMEM;
+
+	soc_init_card_debugfs(card);
 	card->num_rtd = 0;
 	card->rtd_aux = &card->rtd[card->num_links];
 

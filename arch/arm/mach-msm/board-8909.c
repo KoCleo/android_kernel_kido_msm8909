@@ -59,6 +59,10 @@ void __init msm8909_add_drivers(void)
 static void __init msm8909_init(void)
 {
 	struct of_dev_auxdata *adata = msm8909_auxdata_lookup;
+	bool grover = of_machine_is_compatible("zeusis,grover");
+
+	if (grover)
+		pr_info("grover-boot: MSM8909 machine init enter\n");
 
 	/*
 	 * populate devices from DT first so smem probe will get called as part
@@ -66,12 +70,16 @@ static void __init msm8909_init(void)
 	 * msm_smem_init before it.
 	 */
 	of_platform_populate(NULL, of_default_bus_match_table, adata, NULL);
+	if (grover)
+		pr_info("grover-boot: DT devices populated\n");
 	msm_smem_init();
 
 	if (socinfo_init() < 0)
 		pr_err("%s: socinfo_init() failed\n", __func__);
 
 	msm8909_add_drivers();
+	if (grover)
+		pr_info("grover-boot: MSM8909 machine init complete\n");
 }
 
 static const char *msm8909_dt_match[] __initconst = {

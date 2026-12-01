@@ -728,6 +728,18 @@ static int fts_read_touchdata(struct fts_ts_data *data)
 		if (pointid >= FTS_MAX_ID)
 			break;
 
+		/* A reset/idle IRQ can return a zero-filled report.  Test its
+		 * active count before publishing the slot; otherwise the first
+		 * real contact can continue a phantom DOWN at (0, 0).
+		 * A real UP record is still valid with no active contacts.
+		 */
+		event->au8_touch_event[i] =
+		    buf[FTS_TOUCH_EVENT_POS + FTS_ONE_TCH_LEN * i] >> 6;
+		if (!event->point_num &&
+		    (event->au8_touch_event[i] == FTS_TOUCH_DOWN ||
+		     event->au8_touch_event[i] == FTS_TOUCH_CONTACT))
+			break;
+
 		event->touch_point++;
 		event->au16_x[i] =
 		    (s16) (buf[FTS_TOUCH_X_H_POS + FTS_ONE_TCH_LEN * i] & 0x0F)
@@ -735,8 +747,6 @@ static int fts_read_touchdata(struct fts_ts_data *data)
 		event->au16_y[i] =
 		    (s16) (buf[FTS_TOUCH_Y_H_POS + FTS_ONE_TCH_LEN * i] & 0x0F)
 		    << 8 | (s16) buf[FTS_TOUCH_Y_L_POS + FTS_ONE_TCH_LEN * i];
-		event->au8_touch_event[i] =
-		    buf[FTS_TOUCH_EVENT_POS + FTS_ONE_TCH_LEN * i] >> 6;
 
 		if (data->pdata->swap)
 			swap(event->au16_x[i], event->au16_y[i]);
@@ -759,10 +769,6 @@ static int fts_read_touchdata(struct fts_ts_data *data)
 		if (0 == event->pressure[i])
 			event->pressure[i] = 0x3f;
 
-		if ((event->au8_touch_event[i] == 0
-		     || event->au8_touch_event[i] == 2)
-		    && (event->point_num == 0))
-			break;
 	}
 	return 0;
 }
@@ -1086,6 +1092,31 @@ static void fts_ts_late_resume(struct early_suspend *handler)
 *  Output:
 *  Return:
 *****************************************************************************/
+static void fts_disable_supply(void *supply)
+{
+	regulator_disable(supply);
+}
+
+/* Only boards opting in use their DT-specified, fixed-voltage rails. */
+static int fts_enable_dt_supply(struct device *dev, const char *name)
+{
+	struct regulator *supply;
+	int ret;
+
+	supply = devm_regulator_get(dev, name);
+	if (IS_ERR(supply))
+		return PTR_ERR(supply);
+
+	ret = regulator_enable(supply);
+	if (ret)
+		return ret;
+
+	ret = devm_add_action(dev, fts_disable_supply, supply);
+	if (ret)
+		regulator_disable(supply);
+	return ret;
+}
+
 static int fts_ts_probe(struct i2c_client *client,
 			const struct i2c_device_id *id)
 {
@@ -1131,6 +1162,19 @@ static int fts_ts_probe(struct i2c_client *client,
 		FTS_FUNC_EXIT();
 		return -ENOMEM;
 	}
+
+#if !FTS_POWER_SOURCE_CUST_EN
+	if (of_property_read_bool(client->dev.of_node,
+				  "focaltech,enable-dt-supplies")) {
+		err = fts_enable_dt_supply(&client->dev, "vdd");
+		if (err)
+			return err;
+		err = fts_enable_dt_supply(&client->dev, "vcc_i2c");
+		if (err)
+			return err;
+		msleep(20);
+	}
+#endif
 
 	input_dev = input_allocate_device();
 	if (!input_dev) {

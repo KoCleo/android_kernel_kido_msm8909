@@ -54,3 +54,5 @@ obj-$(CONFIG_COMPAT) += mdss_compat_utils.o
 ifneq ($(CONFIG_FB_MSM_MDSS_MDP3),y)
 obj-$(CONFIG_FB_MSM_MDSS) += mdss_livedisplay.o
 endif
+
+obj-$(CONFIG_FB_MSM_GROVER_PANEL_TEST) += grover_st7789h_test.o

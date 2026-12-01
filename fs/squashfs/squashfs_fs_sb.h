@@ -54,6 +54,7 @@ struct squashfs_cache_entry {
 };
 
 struct squashfs_sb_info {
+	u64					device_offset;
 	const struct squashfs_decompressor	*decompressor;
 	int					devblksize;
 	int					devblksize_log2;

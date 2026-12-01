@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "msm8909w-grover-010.dts"
+
+&spi_0 {
+	spi-max-frequency = <6000000>;
+};
+
+&grover_spi_panel {
+	spi-max-frequency = <6000000>;
+	compatible = "zeusis,grover-st7789h-smoke-test";
+};

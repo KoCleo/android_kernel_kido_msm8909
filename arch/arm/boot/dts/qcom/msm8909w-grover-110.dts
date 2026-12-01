@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+#include "msm8909w-grover.dtsi"
+
+/ {
+	zeusis,board-id = <0x110>;
+};

@@ -273,6 +273,10 @@ SECTIONS
 		 * and the usual data section
 		 */
 		DATA_DATA
+		/* Keep initialized GCC relocation data before __bss_start. */
+		*(.data.rel .data.rel.*)
+		/* Preserve the OF clock sentinel even in legacy clock builds. */
+		KEEP(*(__clk_of_table_end))
 		CONSTRUCTORS
 
 		_edata = .;

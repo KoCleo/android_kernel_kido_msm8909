@@ -588,6 +588,16 @@ hook_fault_code(int nr, int (*fn)(unsigned long, unsigned int, struct pt_regs *)
 	fsr_info[nr].name = name;
 }
 
+/* Opt-in bring-up logging; do not alter fault or signal handling. */
+static bool grover_abortdiag __read_mostly;
+
+static int __init grover_abortdiag_setup(char *arg)
+{
+	grover_abortdiag = arg && arg[0] == '1' && arg[1] == '\0';
+	return 1;
+}
+__setup("grover.abortdiag=", grover_abortdiag_setup);
+
 /*
  * Dispatch a data abort to the relevant handler.
  */
@@ -601,6 +611,16 @@ do_DataAbort(unsigned long addr, unsigned int fsr, struct pt_regs *regs)
 		return;
 
 	trace_unhandled_abort(regs, addr, fsr);
+
+	if (unlikely(grover_abortdiag) && inf->sig == SIGBUS) {
+		pr_alert("grover-abort: fsr=%#x addr=%08lx pc=%08lx lr=%08lx cpsr=%08lx comm=%s pid=%d cpu=%u\n",
+			 fsr, addr, instruction_pointer(regs), regs->ARM_lr,
+			 regs->ARM_cpsr, current->comm, current->pid,
+			 raw_smp_processor_id());
+		/* The address register is unreliable on imprecise aborts. */
+		if (fsr_fs(fsr) == 8 && current->mm && user_mode(regs))
+			show_pte(current->mm, addr);
+	}
 
 	printk(KERN_ALERT "Unhandled fault: %s (0x%03x) at 0x%08lx\n",
 		inf->name, fsr, addr);

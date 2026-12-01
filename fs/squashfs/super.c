@@ -99,6 +99,14 @@ static int squashfs_fill_super(struct super_block *sb, void *data, int silent)
 
 	msblk->devblksize = sb_min_blocksize(sb, SQUASHFS_DEVBLK_SIZE);
 	msblk->devblksize_log2 = ffz(~msblk->devblksize);
+	if (data && !strncmp(data, "offset=", 7)) {
+		err = kstrtou64((char *)data + 7, 10, &msblk->device_offset);
+		if (err || (msblk->device_offset & (PAGE_SIZE - 1)) ||
+		    msblk->device_offset >= i_size_read(sb->s_bdev->bd_inode)) {
+			err = -EINVAL;
+			goto failed_mount;
+		}
+	}
 
 	mutex_init(&msblk->meta_index_mutex);
 
@@ -141,7 +149,8 @@ static int squashfs_fill_super(struct super_block *sb, void *data, int silent)
 	   block device */
 	msblk->bytes_used = le64_to_cpu(sblk->bytes_used);
 	if (msblk->bytes_used < 0 || msblk->bytes_used >
-			i_size_read(sb->s_bdev->bd_inode))
+			i_size_read(sb->s_bdev->bd_inode) - msblk->device_offset)
+
 		goto failed_mount;
 
 	/* Check block size for sanity */

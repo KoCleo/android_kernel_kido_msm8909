@@ -15,6 +15,58 @@
 #include <soc/qcom/msm_qmi_interface.h>
 #include "heap_mem_ext_v01.h"
 
+/* 0x24 matches the query-size IDL used by newer MSM8909 modem firmware. */
+struct elem_info mem_query_size_req_msg_data_v01_ei[] = {
+	{
+		.data_type = QMI_UNSIGNED_4_BYTE,
+		.elem_len = 1,
+		.elem_size = sizeof(uint32_t),
+		.tlv_type = 0x01,
+		.offset = offsetof(struct mem_query_size_req_msg_v01, client_id),
+	},
+	{
+		.data_type = QMI_OPT_FLAG,
+		.elem_len = 1,
+		.elem_size = sizeof(uint8_t),
+		.tlv_type = 0x10,
+		.offset = offsetof(struct mem_query_size_req_msg_v01, proc_id_valid),
+	},
+	{
+		.data_type = QMI_UNSIGNED_4_BYTE,
+		.elem_len = 1,
+		.elem_size = sizeof(uint32_t),
+		.tlv_type = 0x10,
+		.offset = offsetof(struct mem_query_size_req_msg_v01, proc_id),
+	},
+	{ .data_type = QMI_EOTI },
+};
+
+struct elem_info mem_query_size_resp_msg_data_v01_ei[] = {
+	{
+		.data_type = QMI_STRUCT,
+		.elem_len = 1,
+		.elem_size = sizeof(struct qmi_response_type_v01),
+		.tlv_type = 0x02,
+		.offset = offsetof(struct mem_query_size_resp_msg_v01, resp),
+		.ei_array = get_qmi_response_type_v01_ei(),
+	},
+	{
+		.data_type = QMI_OPT_FLAG,
+		.elem_len = 1,
+		.elem_size = sizeof(uint8_t),
+		.tlv_type = 0x10,
+		.offset = offsetof(struct mem_query_size_resp_msg_v01, size_valid),
+	},
+	{
+		.data_type = QMI_UNSIGNED_4_BYTE,
+		.elem_len = 1,
+		.elem_size = sizeof(uint32_t),
+		.tlv_type = 0x10,
+		.offset = offsetof(struct mem_query_size_resp_msg_v01, size),
+	},
+	{ .data_type = QMI_EOTI },
+};
+
 struct elem_info mem_alloc_req_msg_data_v01_ei[] = {
 	{
 		.data_type      = QMI_UNSIGNED_4_BYTE,

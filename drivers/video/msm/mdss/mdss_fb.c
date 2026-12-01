@@ -1869,6 +1869,12 @@ static struct fb_ops mdss_fb_ops = {
 	.fb_mmap = mdss_fb_mmap,
 };
 
+bool mdss_fb_is_managed(const struct fb_info *info)
+{
+	return info && info->fbops == &mdss_fb_ops;
+}
+EXPORT_SYMBOL_GPL(mdss_fb_is_managed);
+
 static int mdss_fb_alloc_fbmem_iommu(struct msm_fb_data_type *mfd, int dom)
 {
 	void *virt = NULL;

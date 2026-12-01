@@ -18,6 +18,7 @@
 
 #define MEM_ALLOC_REQ_MAX_MSG_LEN_V01 255
 #define MEM_FREE_REQ_MAX_MSG_LEN_V01 255
+#define MEM_QUERY_SIZE_MAX_MSG_LEN_V01 255
 #define MAX_ARR_CNT_V01 64
 
 struct dhms_mem_alloc_addr_info_type_v01 {
@@ -296,6 +297,20 @@ struct mem_free_generic_resp_msg_v01 {
 
 };  /* Message */
 
+struct mem_query_size_req_msg_v01 {
+	uint32_t client_id;
+	uint8_t proc_id_valid;
+	uint32_t proc_id;
+};
+
+struct mem_query_size_resp_msg_v01 {
+	struct qmi_response_type_v01 resp;
+	uint8_t size_valid;
+	uint32_t size;
+};
+
+extern struct elem_info mem_query_size_req_msg_data_v01_ei[];
+extern struct elem_info mem_query_size_resp_msg_data_v01_ei[];
 extern struct elem_info mem_alloc_req_msg_data_v01_ei[];
 extern struct elem_info mem_alloc_resp_msg_data_v01_ei[];
 extern struct elem_info mem_free_req_msg_data_v01_ei[];
@@ -314,5 +329,6 @@ extern struct elem_info mem_free_generic_resp_msg_data_v01_ei[];
 #define MEM_ALLOC_GENERIC_RESP_MSG_V01 0x0022
 #define MEM_FREE_GENERIC_REQ_MSG_V01 0x0023
 #define MEM_FREE_GENERIC_RESP_MSG_V01 0x0023
+#define MEM_QUERY_SIZE_MSG_V01 0x0024
 
 #endif

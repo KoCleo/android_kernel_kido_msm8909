@@ -43,3 +43,16 @@ config FB_MSM_MDSS_MDP3
 	---help---
 	The MDP3 provides support for an older version display controller
 	included in latest display sub-system, known as MDSS.
+
+config FB_MSM_GROVER_PANEL_TEST
+	bool "Grover ST7789H SPI panel diagnostics"
+	depends on FB_MSM_MDSS && SPI_QUP && PWM && GPIOLIB && OF && LEDS_CLASS
+	select CRC32
+	select FB_SYS_FILLRECT
+	select FB_SYS_COPYAREA
+	select FB_SYS_IMAGEBLIT
+	select FB_SYS_FOPS
+	default n
+	help
+	  Short green smoke test or software fbdev bridge for Grover's SPI
+	  display. Only dedicated diagnostic device trees bind this driver.

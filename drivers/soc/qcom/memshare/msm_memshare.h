@@ -43,6 +43,8 @@ struct mem_blocks {
 	uint32_t alloted;
 	/* Size required for client */
 	uint32_t size;
+	uint32_t configured_size;
+	bool configured;
 	/* start address of the memory block reserved by server memory
 	 * subsystem to client
 	*/

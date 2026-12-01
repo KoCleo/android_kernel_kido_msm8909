@@ -262,8 +262,8 @@ static int squashfs_bio_submit(struct squashfs_read_request *req)
 
 	u64 read_start = round_down(req->index, msblk->devblksize);
 	u64 read_end = round_up(req->index + req->length, msblk->devblksize);
-	sector_t block = read_start >> msblk->devblksize_log2;
-	sector_t block_end = read_end >> msblk->devblksize_log2;
+	sector_t block = (read_start + msblk->device_offset) >> msblk->devblksize_log2;
+	sector_t block_end = (read_end + msblk->device_offset) >> msblk->devblksize_log2;
 	int offset = read_start - round_down(req->index, PAGE_SIZE);
 	int nr_buffers = block_end - block;
 	int blksz = msblk->devblksize;

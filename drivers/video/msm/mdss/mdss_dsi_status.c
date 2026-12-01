@@ -117,24 +117,25 @@ static int fb_event_callback(struct notifier_block *self,
 	struct fb_event *evdata = data;
 	struct dsi_status_data *pdata = container_of(self,
 				struct dsi_status_data, fb_notifier);
-	struct mdss_dsi_ctrl_pdata *ctrl_pdata = NULL;
+	struct mdss_panel_data *panel_data;
 	struct mdss_panel_info *pinfo;
 	struct msm_fb_data_type *mfd;
+	int *blank;
 
-	if (!evdata) {
-		pr_err("%s: event data not available\n", __func__);
-		return NOTIFY_BAD;
-	}
+	/* The framebuffer notifier is shared with vfb and other drivers. */
+	if (event != FB_EVENT_BLANK || !evdata || !evdata->data ||
+	    !mdss_fb_is_managed(evdata->info))
+		return NOTIFY_DONE;
 
 	mfd = evdata->info->par;
-	ctrl_pdata = container_of(dev_get_platdata(&mfd->pdev->dev),
-				struct mdss_dsi_ctrl_pdata, panel_data);
-	if (!ctrl_pdata) {
-		pr_err("%s: DSI ctrl not available\n", __func__);
-		return NOTIFY_BAD;
-	}
-
-	pinfo = &ctrl_pdata->panel_data.panel_info;
+	if (!mfd || !mfd->pdev)
+		return NOTIFY_DONE;
+	panel_data = dev_get_platdata(&mfd->pdev->dev);
+	if (!panel_data)
+		return NOTIFY_DONE;
+	pinfo = &panel_data->panel_info;
+	if (pinfo->type != MIPI_CMD_PANEL && pinfo->type != MIPI_VIDEO_PANEL)
+		return NOTIFY_DONE;
 
 	if ((!(pinfo->esd_check_enabled) &&
 			dsi_status_disable) ||
@@ -144,28 +145,22 @@ static int fb_event_callback(struct notifier_block *self,
 		return NOTIFY_DONE;
 	}
 
-	pdata->mfd = evdata->info->par;
-	if (event == FB_EVENT_BLANK) {
-		int *blank = evdata->data;
-		struct dsi_status_data *pdata = container_of(self,
-				struct dsi_status_data, fb_notifier);
-		pdata->mfd = evdata->info->par;
-
-		switch (*blank) {
-		case FB_BLANK_UNBLANK:
-			schedule_delayed_work(&pdata->check_status,
+	pdata->mfd = mfd;
+	blank = evdata->data;
+	switch (*blank) {
+	case FB_BLANK_UNBLANK:
+		schedule_delayed_work(&pdata->check_status,
 				msecs_to_jiffies(interval));
-			break;
-		case FB_BLANK_POWERDOWN:
-		case FB_BLANK_HSYNC_SUSPEND:
-		case FB_BLANK_VSYNC_SUSPEND:
-		case FB_BLANK_NORMAL:
-			cancel_delayed_work(&pdata->check_status);
-			break;
-		default:
-			pr_err("Unknown case in FB_EVENT_BLANK event\n");
-			break;
-		}
+		break;
+	case FB_BLANK_POWERDOWN:
+	case FB_BLANK_HSYNC_SUSPEND:
+	case FB_BLANK_VSYNC_SUSPEND:
+	case FB_BLANK_NORMAL:
+		cancel_delayed_work(&pdata->check_status);
+		break;
+	default:
+		pr_debug("%s: unhandled blank state %d\n", __func__, *blank);
+		break;
 	}
 	return 0;
 }

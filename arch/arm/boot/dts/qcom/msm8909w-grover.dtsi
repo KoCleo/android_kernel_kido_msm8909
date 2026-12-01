@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Grover early bring-up. Use native 3.10 Qualcomm bindings, not raw 3.18 phandles.
+#include "msm8909-mtp.dtsi"
+#include "msm8909w-gpu.dtsi"
+#include "msm8909-pm8916.dtsi"
+#include "msm8909-pm8916-mtp.dtsi"
+#include "msm8909w.dtsi"
+
+/ {
+	model = "Zeusis Grover (Coolpad 301A)";
+	compatible = "qcom,msm8909-mtp", "qcom,msm8909", "qcom,mtp", "zeusis,grover";
+	qcom,msm-id = <245 0>, <258 0>, <275 0>, <300 0>;
+	qcom,board-id = <8 0x105>;
+	qcom,pmic-id = <0x1000b 0 0 0>;
+
+	memory {
+		// Stock Grover Recovery reads this same physical window.
+		pstore_reserve_region@8da00000 {
+			linux,reserve-contiguous-region;
+			linux,reserve-region;
+			linux,remove-completely;
+			reg = <0 0x8da00000 0 0x00100000>;
+			label = "grover_pstore";
+		};
+	};
+};
+
+/* The factory modem queries three MPSS clients; only GPS reserves at boot. */
+&soc {
+	qcom,memshare {
+		qcom,client_1 {
+			qcom,client-id = <0>;
+			qcom,allocate-boot-time;
+		};
+
+		qcom,client_2 {
+			compatible = "qcom,memshare-peripheral";
+			qcom,peripheral-size = <0x300000>;
+			qcom,client-id = <2>;
+			label = "modem";
+		};
+
+		qcom,client_3 {
+			compatible = "qcom,memshare-peripheral";
+			qcom,peripheral-size = <0>;
+			qcom,client-id = <1>;
+			label = "modem";
+		};
+	};
+};
+
+&external_image_mem {
+	reg = <0 0x87b00000 0 0x00500000>;
+};
+
+/* Stock secapp region is wholly inside external_image_mem. The MTP
+ * default starts 1 MiB earlier and gives TZ access to allocatable RAM. */
+&qcom_seecom {
+	reg = <0x87b00000 0x00100000>;
+};
+
+&modem_adsp_mem {
+	reg = <0 0x88000000 0 0x05500000>;
+};
+
+&peripheral_mem {
+	reg = <0 0x8d500000 0 0x00500000>;
+};
+
+&pm8916_pon {
+	qcom,pon_1 {
+		qcom,s2-type = <7>;
+	};
+
+	qcom,pon_2 {
+		qcom,support-reset = <1>;
+		qcom,s1-timer = <10256>;
+		qcom,s2-timer = <2000>;
+		qcom,s2-type = <1>;
+		linux,code = <158>;
+	};
+};
+
+/* Match the stock haptic motor setting rather than the MTP default. */
+&spmi_bus {
+	qcom,pm8916@1 {
+		qcom,vibrator@c000 {
+			qcom,vib-vtg-level-mV = <2700>;
+		};
+	};
+};
+
+&sdhc_1 {
+	status = "okay";
+	vdd-supply = <&pm8916_l8>;
+	vdd-io-supply = <&pm8916_l5>;
+	qcom,nonremovable;
+};
+
+&sdhc_2 {
+	status = "disabled";
+};
+
+&usb_otg {
+	status = "okay";
+};
+
+&android_usb {
+	status = "okay";
+};
+
+// The stock panel is SPI, not the MTP/K2 DSI panel.
+&mdss_dsi0 {
+	status = "disabled";
+	/delete-property/ qcom,dsi-pref-prim-pan;
+};
+
+&spi_0 {
+	// Keep the stock wiring recorded but inert until the MDSS SPI driver exists.
+	status = "disabled";
+
+	generic_spi_panel@0 {
+		compatible = "generic_spi,panel";
+		reg = <0>;
+		spi-max-frequency = <100000000>;
+		spi-min-frequency = <6000000>;
+		spi-hs-mode-clock = <100000000>;
+		spi-lp-mode-clock = <6000000>;
+		spi-panel-te-gpio = <&msm_gpio 24 1>;
+		spi-dc-select-gpio = <&msm_gpio 31 1>;
+		spi-use-3-wire = <0>;
+		status = "disabled";
+	};
+};
+
+// Match the stock Grover touch VDD rail, not the MTP default of 2.7 V.
+&pm8916_l10 {
+	regulator-min-microvolt = <2800000>;
+	regulator-max-microvolt = <2800000>;
+	qcom,init-voltage = <2800000>;
+};
+
+&i2c_5 {
+	status = "okay";
+	/delete-node/ synaptics@20;
+
+	focaltech@38 {
+		compatible = "focaltech,fts";
+		reg = <0x38>;
+		interrupt-parent = <&msm_gpio>;
+		interrupts = <13 8>;
+		vdd-supply = <&pm8916_l10>;
+		vcc_i2c-supply = <&pm8916_l6>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend", "pmx_ts_release";
+		pinctrl-0 = <&ts_int_active &ts_reset_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		pinctrl-2 = <&ts_release>;
+		focaltech,reset-gpio = <&msm_gpio 12 0>;
+		focaltech,irq-gpio = <&msm_gpio 13 0>;
+		focaltech,family-id = <0x64>;
+		focaltech,panel-type = <0x32670004>; // 3.10 driver chip selector
+		focaltech,display-coords = <0 0 240 204>;
+		focaltech,panel-coords = <0 0 240 204>;
+		focaltech,hard-reset-delay-ms = <20>;
+		focaltech,soft-reset-delay-ms = <150>;
+		focaltech,num-max-touches = <10>;
+		focaltech,no-force-update;
+		focaltech,enable-dt-supplies;
+		status = "okay";
+	};
+};
+
+&i2c_1 {
+	status = "disabled";
+};
+
+&i2c_3 {
+	status = "disabled";
+};
+
+/* PM8916 internal codec: use the 3.10 bindings and the stock board's routes. */
+&audio_codec_mtp {
+	status = "okay";
+};
+
+// Do not use the MTP battery characterization on the Grover battery.
+&pm8916_chg {
+	status = "disabled";
+};
+
+&pm8916_bms {
+	status = "disabled";
+};
+
+&soc {
+	// Match the stock 3.18 reader's record/console/ftrace/pmsg sizes.
+	ramoops {
+		compatible = "ramoops";
+		android,ramoops-buffer-start = <0x8da00000>;
+		android,ramoops-buffer-size = <0x100000>;
+		android,ramoops-console-size = <0x40000>;
+		android,ramoops-record-size = <0x1000>;
+		android,ramoops-ftrace-size = <0x1000>;
+		android,ramoops-pmsg-size = <0x1000>;
+		android,ramoops-dump-oops = <1>;
+	};
+	/delete-node/ gen-vkeys;
+
+	i2c@78b6000 {
+		/delete-node/ nfc-nci@e;
+		/delete-node/ nq@28;
+	};
+};
+
+/* Keep the stock PRODUCTLINE/CUSTOMIZATION prefix in OEM. */
+&firmware {
+	android {
+		fstab {
+			vendor {
+				mnt_flags = "ro,offset=65536";
+			};
+		};
+	};
+};
