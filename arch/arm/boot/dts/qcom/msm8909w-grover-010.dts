@@ -18,7 +18,7 @@
 	compatible = "zeusis,grover-st7789h-fb";
 };
 
-/* USB data bring-up while the stock PMIC VBUS provider is not ported. */
+/* PM8916 reports VBUS changes to the USB PHY. */
 &usb_otg {
-	qcom,hsusb-otg-otg-control = <3>; /* OTG_USER_CONTROL, device only */
+	qcom,hsusb-otg-otg-control = <2>; /* OTG_PMIC_CONTROL */
 };

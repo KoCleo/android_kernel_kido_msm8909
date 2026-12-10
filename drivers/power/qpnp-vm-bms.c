@@ -208,6 +208,9 @@ struct qpnp_bms_chip {
 	int				current_now;
 	int				prev_current_now;
 	int				prev_voltage_based_soc;
+	bool				smooth_voltage_soc;
+	bool				voltage_soc_valid;
+	unsigned long			voltage_soc_changed;
 	int				calculate_soc_ms;
 	int				voltage_soc_uv;
 	int				battery_present;
@@ -1931,7 +1934,7 @@ low_soc_exit:
 
 static int calculate_soc_from_voltage(struct qpnp_bms_chip *chip)
 {
-	int voltage_range_uv, voltage_remaining_uv, voltage_based_soc;
+	int voltage_range_uv, voltage_remaining_uv, voltage_based_soc, displayed_soc;
 	int rc, vbat_uv;
 
 	/* check if we have the averaged fifo data */
@@ -1953,12 +1956,23 @@ static int calculate_soc_from_voltage(struct qpnp_bms_chip *chip)
 
 	voltage_based_soc = clamp(voltage_based_soc, 0, 100);
 
-	if (chip->prev_voltage_based_soc != voltage_based_soc
-				&& chip->bms_psy_registered) {
-		pr_debug("update bms_psy\n");
-		power_supply_changed(&chip->bms_psy);
+	displayed_soc = voltage_based_soc;
+	if (chip->smooth_voltage_soc && chip->voltage_soc_valid) {
+		int last = chip->prev_voltage_based_soc;
+
+		/* Ignore short voltage swings when VBUS or the CPU load changes. */
+		if (time_before(jiffies, chip->voltage_soc_changed + 30 * HZ))
+			displayed_soc = last;
+		else
+			displayed_soc = clamp(displayed_soc, last - 1, last + 1);
 	}
-	chip->prev_voltage_based_soc = voltage_based_soc;
+	if (!chip->voltage_soc_valid || chip->prev_voltage_based_soc != displayed_soc) {
+		chip->prev_voltage_based_soc = displayed_soc;
+		chip->voltage_soc_changed = jiffies;
+		chip->voltage_soc_valid = true;
+		if (chip->bms_psy_registered)
+			power_supply_changed(&chip->bms_psy);
+	}
 
 	pr_debug("vbat used = %duv\n", vbat_uv);
 	pr_debug("Calculated voltage based soc=%d\n", voltage_based_soc);
@@ -2156,8 +2170,16 @@ static void voltage_soc_timeout_work(struct work_struct *work)
 
 	mutex_lock(&chip->bms_device_mutex);
 	if (!chip->bms_dev_open) {
-		pr_warn("BMS device not opened, using voltage based SOC\n");
-		chip->dt.cfg_use_voltage_soc = true;
+		/* Initialize the fallback before exposing it to capacity readers. */
+		mutex_lock(&chip->last_soc_mutex);
+		if (!chip->dt.cfg_use_voltage_soc && is_battery_present(chip) &&
+				!calculate_soc_from_voltage(chip)) {
+			pr_warn("BMS device not opened, using voltage based SOC\n");
+			chip->dt.cfg_use_voltage_soc = true;
+		}
+		mutex_unlock(&chip->last_soc_mutex);
+		/* The VM-BMS worker may have stopped once the previous SOC converged. */
+		mod_delayed_work(system_wq, &chip->monitor_soc_work, 0);
 	}
 	mutex_unlock(&chip->bms_device_mutex);
 }
@@ -3894,6 +3916,14 @@ static int qpnp_vm_bms_probe(struct spmi_device *spmi)
 
 	the_chip = chip;
 	calculate_initial_soc(chip);
+	chip->smooth_voltage_soc = of_property_read_bool(spmi->dev.of_node,
+						"zeusis,smooth-voltage-soc");
+	if (chip->smooth_voltage_soc && chip->dt.cfg_use_voltage_soc) {
+		/* Seed from VADC before exposing the supply to healthd. */
+		chip->voltage_soc_uv = 0;
+		if (calculate_soc_from_voltage(chip))
+			chip->dt.cfg_use_voltage_soc = false;
+	}
 	if (chip->dt.cfg_battery_aging_comp) {
 		rc = calculate_initial_aging_comp(chip);
 		if (rc)

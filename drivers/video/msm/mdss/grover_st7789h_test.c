@@ -382,6 +382,12 @@ static int grover_fb_pan(struct fb_var_screeninfo *var, struct fb_info *info)
 	    var->yoffset > GROVER_HEIGHT * (GROVER_FB_FRAMES - 1))
 		return -EINVAL;
 	ACCESS_ONCE(p->fb_yoffset) = var->yoffset;
+	/* Present on demand in fast mode. Keep the mmap polling fallback for
+	 * clients that draw in place, and don't wake the worker while blanked.
+	 */
+	if (ACCESS_ONCE(p->fb_fast) && ACCESS_ONCE(p->fb_running) &&
+	    !ACCESS_ONCE(p->fb_blanked))
+		mod_delayed_work(system_freezable_wq, &p->refresh, 0);
 	return 0;
 }
 
